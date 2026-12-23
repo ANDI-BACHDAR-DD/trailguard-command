@@ -8,6 +8,8 @@ export type Way = {
   /** Metres along the trail, and metres walked off it at both ends together. */
   distance: number; offTrail: number; climb: number;
   path: [lng: number, lat: number][];
+  /** For every point of the path: seconds until there, and its distance from the start of the race. */
+  times: number[]; marks: number[];
 };
 export type Pace = { flatKmh: number; offTrailKmh: number };
 
@@ -156,7 +158,19 @@ export function quickestWay(net: Network, from: Place, to: Place, pace: Pace): W
   // Wiggles under 5 m are survey noise, as everywhere else.
   for (const ele of [...way.map((v) => vertices[v]![2]), end.ele]) if (Math.abs(ele - reference) >= 5) { climb += Math.max(0, ele - reference); reference = ele; }
   const bends = way.map((v): [number, number] => [vertices[v]![0], vertices[v]![1]]);
-  return { seconds, distance, offTrail: start.away + end.away, climb: Math.round(climb), path: [[from.lng, from.lat], start.at, ...bends, end.at, [to.lng, to.lat]] };
+  return { seconds, distance, offTrail: start.away + end.away, climb: Math.round(climb), path: [[from.lng, from.lat], start.at, ...bends, end.at, [to.lng, to.lat]],
+    times: [0, off(start.away), ...way.map((v) => best[v]!), seconds - off(end.away), seconds], marks: [start.m, start.m, ...way.map((v) => vertices[v]![3]), end.m, end.m] };
+}
+
+/** Where someone is on a way after some seconds. */
+export function placeOn(way: Way, seconds: number): Place & { m: number; arrived: boolean } {
+  const { path, times, marks } = way;
+  const i = times.findIndex((t) => t > seconds);
+  if (i <= 0) { const last = i === 0 ? 0 : path.length - 1; return { lng: path[last]![0], lat: path[last]![1], m: marks[last]!, arrived: i !== 0 }; }
+  const share = (seconds - times[i - 1]!) / (times[i]! - times[i - 1]!);
+  const mix = (k: 0 | 1) => path[i - 1]![k] + share * (path[i]![k] - path[i - 1]![k]);
+  // Where two passes meet, the distance jumps while the place does not. The nearer end says which pass it is.
+  return { lng: mix(0), lat: mix(1), m: marks[share < 0.5 ? i - 1 : i]!, arrived: false };
 }
 
 /** A binary heap of (cost, vertex). Stale entries are skipped by the caller. */

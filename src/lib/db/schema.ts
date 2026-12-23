@@ -25,7 +25,8 @@ export const profiles = trailguard.table("profiles", {
 export const events = trailguard.table("events", {
   id: id(), organizerId: uuid("organizer_id").notNull(), title: text("title").notNull(), slug: text("slug").notNull(), location: text("location").notNull(),
   timeZone: text("time_zone").notNull().default("UTC"), startTime: at("start_time").notNull(), status: eventStatus("status").notNull().default("UPCOMING"),
-  isDemo: boolean("is_demo").notNull().default(false),
+  isDemo: boolean("is_demo").notNull().default(false), isPublic: boolean("is_public").notNull().default(false),
+  simFrom: at("sim_from"), simClock: at("sim_clock"), simTickedAt: at("sim_ticked_at"),
   createdAt: at("created_at").notNull().defaultNow(),
 });
 

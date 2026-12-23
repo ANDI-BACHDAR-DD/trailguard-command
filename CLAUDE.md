@@ -127,3 +127,10 @@ Module E: 25-Runner Mountain Race & Chaos Simulator (Recruiter Showcase)
 - Rescue routes come from `src/lib/geo/network.ts`, where the two passes of an out-and-back course are joined. Never compare units by course distance.
 - `sar_units.status` is written only by the trigger `follow_dispatch()` in `0005_dispatch.sql`. Change the incident, and the unit follows.
 - MapLibre loads its worker by address: `scripts/copy-map-worker.mjs` copies it to `public/maplibre` before dev and build. Map code may only be imported through `dynamic(..., { ssr: false })`; `map-style.ts` and `marks.ts` are safe anywhere.
+- Simulator (phase 4): `src/lib/demo/story.ts` is a pure function from race time to signals and holds the script (`STORY`, `SCENES`). `simulator.ts` moves the race, one step per request, and must send everything through `ingest()`. There is no background process.
+- A race being simulated runs on `events.sim_clock`. Anything that writes a time to a race must use it when it is set (`dispatch`, `resolveIncident`), and anything that shows "now" too.
+- Starting or ending a simulation rebuilds the race under the same event id with new runners and stations. Open pages notice by `start` and reload. Remember runners by bib in the browser, not by id.
+- Step under three minutes (`LONGEST_STEP_MS`), or every runner gets a gap.
+- Public page: only `asPublic` and the `public_*` views, in `src/lib/race/public.ts`. Never grant `trailguard_public` a table, and never add a medical column, a contact, a position or an alert to a view. `test/live.test.ts` checks this.
+- `src/components/map` is shared by the command center and the public page, so it knows nothing about alerts or medical data. Cards are passed in.
+- Forecasts are in `src/lib/race/forecast.ts`, without a database. Someone with an SOS or not moving gets none.

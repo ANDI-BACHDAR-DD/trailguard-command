@@ -32,11 +32,13 @@ export type IngestReport = { accepted: number; duplicates: number; rejected: Rej
  * F-04, F-06, F-07 and F-08 for one request. Each runner is handled in a transaction of their own, with their row
  * locked, so two requests for the same runner cannot overtake each other and one runner's trouble does not undo another's.
  */
-export async function ingest(sender: Sender, incoming: readonly { index: number; packet: Packet }[], now = Date.now()): Promise<IngestReport> {
+export async function ingest(sender: Sender, incoming: readonly { index: number; packet: Packet }[], now = Date.now(), simulated?: { weather: PlaceWeather[] }): Promise<IngestReport> {
   const race = await loadContext(sender.eventId, now);
   if (race.status === "COMPLETED") throw new AppError(409, "RACE_OVER", "This race is over. Positions are no longer recorded.");
+  // A real signal carries today's time, hours ahead of the simulated race. Mixing the two would tear its track apart.
+  if (race.simulated && !simulated) throw new AppError(409, "SIMULATED", "This race is being simulated. Stop the simulation to use a beacon in it.");
   // Fetched before any row is locked, and never waited for longer than its own timeout.
-  const weather = await courseWeather(race.eventId, race.places);
+  const weather = simulated?.weather ?? (await courseWeather(race.eventId, race.places));
 
   const rejected: Rejection[] = [];
   const byBib = new Map<string, Packet[]>();

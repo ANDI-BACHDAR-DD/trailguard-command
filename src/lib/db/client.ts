@@ -31,3 +31,10 @@ export const asUser = <T>(userId: string, work: (tx: Tx) => Promise<T>) =>
     await tx.execute(sql`set local role trailguard_member`);
     return work(tx);
   });
+
+/** Work for someone who is not signed in. The role reads the `public_*` views and nothing else, so no query here can reach a medical detail. */
+export const asPublic = <T>(work: (tx: Tx) => Promise<T>) =>
+  db().transaction(async (tx) => {
+    await tx.execute(sql`set local role trailguard_public`);
+    return work(tx);
+  });

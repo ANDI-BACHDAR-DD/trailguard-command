@@ -7,15 +7,16 @@ import { ActButton } from "@/components/setup/act-button";
 import { Button } from "@/components/ui/button";
 import type { Course, Live, Track } from "@/lib/race/command";
 import { CUTOFF_LABEL, INCIDENT_LABEL, SAR_LABEL, STATUS_LABEL } from "@/lib/race/labels";
-import { cn, formatClock, formatKm, formatMetres, formatPace, formatTime } from "@/lib/utils";
+import { cn, formatKm, formatMetres, formatPace, formatTime } from "@/lib/utils";
 import { useMedical, type Intercepts } from "./data";
-import type { LiveRunner } from "./marks";
+import type { LiveRunner } from "../map/marks";
+import { marginText, minutes } from "./margin";
+import type { Outlook } from "./outlook";
 
 type Alert = Live["alerts"][number];
-const minutes = (seconds: number) => (seconds < 3600 ? `${Math.max(1, Math.round(seconds / 60))} min` : `${formatClock(seconds)} h`);
 
-export function RunnerPanel({ course, live, runner, track, alert, intercepts, interceptError, onAlert, onClose, onChanged }: {
-  course: Course; live: Live; runner: LiveRunner; track: Track | undefined; alert: Alert | undefined; intercepts: Intercepts | undefined; interceptError: string | null;
+export function RunnerPanel({ course, live, runner, track, outlook, alert, intercepts, interceptError, onAlert, onClose, onChanged }: {
+  course: Course; live: Live; runner: LiveRunner; track: Track | undefined; outlook: Outlook | null; alert: Alert | undefined; intercepts: Intercepts | undefined; interceptError: string | null;
   onAlert: (id: string) => void; onClose: () => void; onChanged: () => Promise<void>;
 }) {
   const { event, stations } = course;
@@ -25,6 +26,8 @@ export function RunnerPanel({ course, live, runner, track, alert, intercepts, in
   const out = ["DNF", "FINISHED"].includes(runner.status);
   const margin = next && runner.eta && !out ? Math.round((Date.parse(next.cutoff) - Date.parse(runner.eta)) / 60_000) : null;
   const gaps = live.gaps.filter((g) => g.runnerId === runner.id);
+  const urgent = runner.status === "SOS_EMERGENCY" || runner.status === "HYPOTHERMIA_RISK";
+  const medical = <MedicalCard key={runner.id} eventId={event.id} runner={runner} urgent={urgent} />;
   const facts: [string, string, boolean?][] = [
     ["On the course", `km ${formatKm(runner.distance)}`], ["Height", formatMetres(runner.elevation)],
     ["Last signal", runner.seen ? time(runner.seen) : "None yet", runner.silent !== null], ["Flat-ground pace", runner.pace ? `${formatPace(runner.pace)} /km` : "Not moving"],
@@ -41,16 +44,31 @@ export function RunnerPanel({ course, live, runner, track, alert, intercepts, in
         <AlertCard key={a.id} alert={a} open={a.id === alert?.id} time={time} intercepts={a.id === alert?.id ? intercepts : undefined} error={a.id === alert?.id ? interceptError : null} hasUnits={live.units.length > 0} onOpen={() => onAlert(a.id)} onChanged={onChanged} />
       ))}
 
+      {/* Whoever answers an emergency needs this before anything else. */}
+      {urgent && medical}
       <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3">
         {facts.map(([name, value, bad]) => <div key={name}><dt className="text-sm text-muted">{name}</dt><dd className={cn("num text-lg leading-tight font-bold", bad && "text-warn")}>{value}</dd></div>)}
       </dl>
-      {next && !out && (
+      {outlook?.ahead.probably && (
+        <p className="mt-4 rounded-md bg-[#fdf0e2] px-3 py-2">At the usual pace {runner.name.split(" ")[0]} is <strong className="num">near km {formatKm(outlook.ahead.probably.likely)}</strong> by now, and most likely between km {formatKm(outlook.ahead.probably.from)} and {formatKm(outlook.ahead.probably.to)}.</p>
+      )}
+      {outlook ? (
+        <div className="mt-4 border-t pt-3">
+          <h3 className="font-bold">Expected ahead</h3>
+          <ol className="mt-1">
+            {outlook.arrivals.map(({ station, at, margin }, i) => (
+              <li key={station.id} className={cn("num flex justify-between gap-3 py-1", i === 0 && "text-lg leading-snug font-bold")}>
+                <span>{station.kind === "FINISH" ? `Finish, ${station.name}` : station.name}</span>
+                <span className="shrink-0 text-right">{time(at)}<span className={cn("block text-sm font-normal", margin < 0 ? "!font-bold text-warn" : "text-muted")}>{marginText(margin)}</span></span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-1 text-sm text-muted">From this runner&apos;s own pace and every slope to come, with {outlook.stopMinutes} min at each stop.</p>
+        </div>
+      ) : next && !out && (
         <div className="mt-4 border-t pt-3">
           <p className="text-sm text-muted">Next, {next.name}, closes at {time(next.cutoff)}</p>
-          <p className={cn("num text-lg font-bold", runner.cutoff !== "ON_TRACK" && "text-warn")}>
-            {margin === null ? CUTOFF_LABEL[runner.cutoff] : margin >= 0 ? `+${minutes(margin * 60)} to spare` : `−${minutes(-margin * 60)}, too late`}
-            {runner.eta && <span className="text-base font-normal text-muted"> there at {time(runner.eta)}</span>}
-          </p>
+          <p className={cn("num text-lg font-bold", runner.cutoff !== "ON_TRACK" && "text-warn")}>{margin === null ? CUTOFF_LABEL[runner.cutoff] : marginText(margin * 60)}</p>
         </div>
       )}
       {gaps.length > 0 && (
@@ -58,7 +76,7 @@ export function RunnerPanel({ course, live, runner, track, alert, intercepts, in
           {gaps.map((g) => <li key={g.id} className="num flex items-center justify-between gap-3 py-0.5"><span className="flex items-center gap-2"><span aria-hidden className="w-6 border-t-4 border-dashed border-[#d97a00]" />Km {formatKm(g.from)} to {formatKm(g.to)} filled in</span><strong>{Math.round(g.confidence * 100)}% sure</strong></li>)}
         </ul>
       )}
-      <MedicalCard key={runner.id} eventId={event.id} runner={runner} urgent={runner.status === "SOS_EMERGENCY" || runner.status === "HYPOTHERMIA_RISK"} />
+      {!urgent && medical}
       {!!track?.visits.length && (
         <div className="mt-4 border-t pt-3">
           <h3 className="font-bold">Check-ins</h3>

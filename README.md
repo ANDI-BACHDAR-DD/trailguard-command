@@ -8,9 +8,11 @@ The demo is a 100 km race on Mount Rinjani, Lombok, seven hours after the start:
 
 **Try this:** one runner, Dewi Anjarsari, has been in a dead zone for 28 minutes. Under "Bring Dewi back", open her beacon (a phone is best) and start the practice walk. Her first signal arrives in race control, and the missing kilometres are filled in along the trail with a confidence. Then switch on "No signal" or "85 m off the trail", or send an SOS.
 
-**Then the 3D command center:** one runner, Priya Venkatesan, has not moved for 19 minutes on the way down from the crater lake. Open her alert, see which unit reaches her first and why, and send it. Move along the elevation profile to find any place on the mountain.
+**Then the 3D command center:** press "Start live race simulation (25 runners)". In four minutes a runner disappears into a dead zone and comes back, another loses the trail in fog, and a third sends an SOS from the summit ridge. The page takes you to each of them. Send the unit that gets there first and watch it walk.
 
-**Status:** phase 3 of 4. Done: course compiler, access rules, GPX upload, race setup, GPS ingestion with dead-zone reconstruction, alerts, the runner's beacon, the 3D command center with rescue dispatch. Next: the live simulator and the public page.
+**And what families see:** https://trailguard-command.vercel.app/live/rinjani-skyultra-100k. No login, and nothing on it that a family should not learn from a web page.
+
+**Status:** all four phases are done.
 
 ## How a position becomes a distance
 
@@ -86,6 +88,10 @@ An alert that a rescue unit was sent to never closes by itself. After a person c
 - **The profile** and the map point at the same place: move along one and a ring moves on the other.
 - **The medical card** is read by its own query, one runner at a time, and only when someone opens it. It opens by itself for an SOS or a hypothermia risk.
 
+- **Each runner has a way ahead.** Pick one, and the map draws the trail to their next station with the clock times they are expected along it. The panel lists every station to the finish. All of it comes from their own measured pace, the slopes still to come, and how long they usually stop.
+- **While someone is out of contact**, the map marks where they most likely are by now, and the stretch between a quarter slower and a quarter faster. It is a guess and is drawn as one.
+- **Pointing at a runner** shows their height, pace, heart rate, battery and next arrival. Pressing a station shows who came through and its weather.
+
 ### Who gets there first
 
 Distance on the map is a poor guide on a mountain, and distance along the course is one too: on an out-and-back course a sweeper at km 16.8 stands 400 m from a runner at km 19.7. So the course is treated as a network of trails. Wherever two passes run within 15 m of each other, side by side and in height, they are joined. Dijkstra finds the quickest way in walking time, either direction, with Tobler's slope on every piece, so up and down cost what they cost.
@@ -94,10 +100,45 @@ Flat-ground speeds are 6.5 km/h for medics, 5.5 for sweepers and 4.5 for an evac
 
 A unit can be on its way to one alert only: a unique index decides, not the page, when two people press at the same moment. A trigger sets a unit free when its alert is closed, the unit is called back, or the runner is deleted, whichever code does it.
 
+## The simulated race
+
+```mermaid
+sequenceDiagram
+  participant A as Command center, any visitor
+  participant S as POST .../simulation
+  participant I as ingest()
+  participant DB as PostgreSQL
+  loop every 3 seconds, while someone looks
+    A->>S: advance
+    S->>DB: lock the race row, or leave if someone has it
+    S->>S: signals at the new race time, a pure function
+    S->>I: about 24 packets, in four lanes
+    I->>DB: match, reconstruct, judge, save
+    S->>DB: move the rescue units, store the clock
+    A->>DB: read the race
+  end
+```
+
+- **Nothing is played back.** The simulator only makes up what beacons send. That a gap is reconstructed, an alert raised or a cut-off missed is worked out by the same code that handles real signals. It found a real bug that way: a rest at a station counted as lying on the trail when the way out led back past the way in.
+- **There is no process to keep alive.** Vercel stops a function when it has answered. So the race moves when an open page asks, by as much time as has passed. If ten people watch, one of them moves it and the others leave empty-handed at the row lock. If nobody watches, it waits.
+- **It is the same every time.** A runner's position depends only on the race time and one seed, not on how often anyone asked. The weather is part of the story too.
+- **It runs in the recent past**, 75 race minutes at 20 times real speed, so that no signal lies in the future. A race has its own clock while it is simulated, and arrival times follow it.
+- **Only example races can be simulated**, and a real beacon is turned away from one that is. The database refuses a simulated clock on any other race.
+
+## The public page
+
+`/live/<race>` shows the map, the leaderboard overall and for women and men, a search, each runner's station times, and the latest check-ins. `?bib=100K-007` opens one runner. A race is private until its organizer opens it under Race setup.
+
+It is served by a database role of its own, `trailguard_public`. That role can read five views and no table, so a careless query fails instead of leaking. The views have no medical column, no contact and no position, only the distance along the course. An SOS, a cold risk, being off course and not moving all read "Racing": a family should hear that from a person.
+
+The CDN keeps an answer for five seconds, so a thousand visitors cost the database one query.
+
 ## The maths
 
 - Reconstruction (ATGI): both ends of the gap are matched to the course. The time in between is shared out by effort, `Σ length / factor(slope)`, so the runner is slower uphill. A point a minute, at most 120.
 - Confidence: `min(v_gap / v_usual, v_usual / v_gap) · e^(−t / 4 h)`, where `v` is flat-ground speed. When a phone later delivers what it recorded in the gap, the recording replaces the guess.
+- Expected arrivals: the same sum from the last signal, plus the runner's median stop at each station on the way, or ten minutes before their first.
+- Likely place in a dead zone: the distance covered since the last signal at 0.75, 1 and 1.25 times the usual speed. The 25 % is an assumption, not a measured spread.
 - Matching: of all places on the course within reach, the one with the lowest `offset + 0.05 · |distance − expected|` wins, with twice the weight for going backwards.
 
 - Speed on a slope (Tobler): `W = 6 · exp(−3.5 · |dh/dx + 0.05|)` km/h
@@ -124,6 +165,8 @@ npm test        # needs redis-server; rebuilds the database "trailguard_test" fr
 npm run dev     # needs .env.local, see .env.example
 ```
 
+GitHub Actions runs the type check, the linter, all tests against PostGIS and Redis, and the build on every push.
+
 Tests connect to `postgres://postgres:postgres@localhost:5432/trailguard_test`. Set `TEST_DATABASE_URL` to use another server; its database name must contain "test".
 
 For a Supabase project: run the files in `supabase/migrations` in order, set a password for the role `trailguard_app`, create the demo login with `supabase/demo.sql`, and fill in `.env.local`. The pooler's host differs per project (`aws-0-…` or `aws-1-…`): copy it from **Connect** in the Supabase dashboard. `/api/health` says whether the app reaches its database.
@@ -149,7 +192,8 @@ For a Supabase project: run the files in `supabase/migrations` in order, set a p
 - **Ingestion needs a key.** The spec names none, but without one anybody could move a runner.
 - **"Not moving" is a distance, not a speed.** GPS noise alone looks like 1 km/h.
 - **The base map is our own style, not OpenTopoMap.** OpenTopoMap is run by volunteers who ask apps not to lean on it, and a printed map draped over terrain blurs. Tilezen heights and OpenFreeMap are meant for this.
-- **The command center asks every five seconds** instead of using Supabase Realtime. Realtime would need the browser to read the tables, and the browser has no rights to any. A race of 25 is about 3 kB a time.
+- **The command center asks every five seconds** (three while a race is simulated) instead of using Supabase Realtime. Realtime would need the browser to read the tables, and the browser has no rights to any. A race of 25 is about 3 kB a time.
+- **The simulator's signals enter through `ingest()`, not through the HTTP endpoint.** The key check and rate limit would be the only difference.
 - **Rescue routes follow the course only.** Other paths are drawn on the map but not known to be passable.
 - **The practice walk exists only in the example race**, so a real race never holds invented positions.
 - **The summit ridge is 3,640 m, not 3,726 m.** The course turns where the mapped trail data does, a little short of the peak.

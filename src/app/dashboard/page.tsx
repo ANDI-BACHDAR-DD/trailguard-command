@@ -44,7 +44,8 @@ const NoRace = () => (
 );
 
 async function Race({ races, event, route, stations, runners, units, alerts, gaps, points }: Overview) {
-  const now = new Date();
+  // A simulated race has a clock of its own.
+  const now = event.simClock ?? new Date();
   const elapsed = (now.getTime() - event.startTime.getTime()) / 1000;
   const time = (d: Date) => formatTime(d, event.timeZone, event.startTime);
   const running = runners.filter((r) => !["DNF", "FINISHED"].includes(r.status));
@@ -57,17 +58,19 @@ async function Race({ races, event, route, stations, runners, units, alerts, gap
   const latest = runners.reduce<Date | null>((d, r) => (r.seen && (!d || r.seen > d) ? r.seen : d), null);
   const started = elapsed >= 0;
   // The runner of the example race who starts out of contact. Always the same one, so the link stays with its text.
-  const beacon = event.isDemo ? (running.find((r) => r.bib === LOST_BIB) ?? quiet[0] ?? running[0]) : undefined;
+  const beacon = event.isDemo && !event.simClock ? (running.find((r) => r.bib === LOST_BIB) ?? quiet[0] ?? running[0]) : undefined;
   const aid = stations.filter((s) => s.kind === "AID_STATION").length;
 
   return (
     <>
       <AutoRefresh seconds={15} />
+      {event.simClock && <p className="bg-course-soft px-5 py-2.5 text-center text-course-dark">This race is being simulated. <Link href={`/dashboard/command/${event.id}`} className="font-bold underline underline-offset-4">Follow it in the command center</Link></p>}
       <div className="mx-auto max-w-7xl px-5 pt-6 pb-6 sm:px-8">
         <nav aria-label="Races" className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold">
           {races.length > 1 && <RaceSwitcher races={races} current={event.id} />}
           <Button asChild size="sm"><Link href={`/dashboard/command/${event.id}`}>Open the 3D command center</Link></Button>
           <Link href={`/dashboard/races/${event.id}`} className="text-course underline-offset-4 hover:underline">Race setup</Link>
+          {event.isPublic && <Link href={`/live/${event.slug}`} className="text-course underline-offset-4 hover:underline">Public live page</Link>}
           <Link href="/dashboard/races/new" className="text-course underline-offset-4 hover:underline">New race from GPX</Link>
         </nav>
         <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
@@ -75,7 +78,7 @@ async function Race({ races, event, route, stations, runners, units, alerts, gap
             <h1 className="text-4xl font-black tracking-tight sm:text-5xl">{event.title}</h1>
             <p className="mt-1.5 text-lg text-muted">{event.location}. {formatKm(route.totalDistanceM)} km with {formatMetres(route.elevationGainM)} of climbing, started at {time(event.startTime)}.</p>
           </div>
-          <p className="sm:text-right"><span className="block text-sm font-semibold text-muted">{started ? "Race time" : "Starts in"}</span><span className="text-4xl font-black sm:text-5xl"><RaceClock start={event.startTime.toISOString()} initialSeconds={elapsed} /></span></p>
+          <p className="sm:text-right"><span className="block text-sm font-semibold text-muted">{started ? "Race time" : "Starts in"}</span><span className="text-4xl font-black sm:text-5xl"><RaceClock start={event.startTime.toISOString()} initialSeconds={elapsed} speed={event.simClock ? 0 : 1} key={event.simClock?.getTime() ?? 0} /></span></p>
         </div>
         {runners.length > 0 && started && (
           <p className="mt-5 max-w-[85ch] text-lg">
@@ -116,7 +119,7 @@ async function Race({ races, event, route, stations, runners, units, alerts, gap
           </section>
           <section aria-labelledby="weather-title">
             <h2 id="weather-title" className="text-2xl font-extrabold tracking-tight">Weather on the course</h2>
-            <Suspense fallback={<WeatherLoading />}><CourseWeather eventId={event.id} places={weatherPlaces({ route, stations })} timeZone={event.timeZone} /></Suspense>
+            <Suspense fallback={<WeatherLoading />}><CourseWeather eventId={event.id} places={weatherPlaces({ route, stations })} timeZone={event.timeZone} clock={event.simClock} /></Suspense>
           </section>
         </div>
 

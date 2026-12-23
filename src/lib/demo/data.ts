@@ -20,7 +20,7 @@ export const STATIONS = [
 ] as const;
 export const FINISH = { name: "Sembalun Lawang", cutoffHours: 38 };
 
-type DemoRunner = {
+export type DemoRunner = {
   bib: string; name: string; gender: "M" | "F"; nationality: string; blood: string; allergies: string | null; contact: string;
   /** Flat-ground speed in km/h, or where to be on the course right now. The `at` runners are the ones to watch. */
   flatKmh: number; at?: "valley" | "crater descent" | "summit ridge" | "lake descent"; retiresAt?: number;

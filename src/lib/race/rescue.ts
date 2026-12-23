@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { asUser, type Tx } from "../db/client";
-import { incidents, raceRoutes, sarUnits } from "../db/schema";
+import { events, incidents, raceRoutes, sarUnits } from "../db/schema";
 import { AppError } from "../errors";
 import { buildNetwork, quickestWay, type Network, type Vertex, type Way } from "../geo/network";
 
@@ -13,6 +13,7 @@ type UnitType = (typeof sarUnits.$inferSelect)["unitType"];
 const FLAT_KMH: Record<UnitType, number> = { MEDIC: 6.5, SWEEPER: 5.5, EVAC_TEAM: 4.5 };
 const OFF_TRAIL_KMH = 1.5;
 const OFFERED = 2;
+export const paceOf = (type: UnitType) => ({ flatKmh: FLAT_KMH[type], offTrailKmh: OFF_TRAIL_KMH });
 
 /** Course vertices by route. A route never changes, so nothing here can go stale. Callers check access first. */
 const networks = new Map<string, Network>();
@@ -21,7 +22,7 @@ export async function routeVertices(tx: Tx, routeId: string): Promise<Vertex[]> 
   if (!row?.v) throw new AppError(404, "NO_COURSE", "This race has no course any more. Load the page again.");
   return row.v;
 }
-async function networkOf(tx: Tx, routeId: string): Promise<Network> {
+export async function networkOf(tx: Tx, routeId: string): Promise<Network> {
   const known = networks.get(routeId);
   if (known) return known;
   const net = buildNetwork(await routeVertices(tx, routeId));
@@ -36,8 +37,8 @@ const gone = () => new AppError(404, "NOT_FOUND", "This alert does not exist any
 const place = (column: string) => ({ lat: sql<number>`extensions.st_y(${sql.raw(column)})`, lng: sql<number>`extensions.st_x(${sql.raw(column)})` });
 
 async function find(tx: Tx, incidentId: string) {
-  const [incident] = await tx.select({ id: incidents.id, eventId: incidents.eventId, status: incidents.status, unitId: incidents.assignedSarId, routeId: raceRoutes.id, ...place("incidents.incident_geom") })
-    .from(incidents).innerJoin(raceRoutes, eq(raceRoutes.eventId, incidents.eventId)).where(eq(incidents.id, incidentId));
+  const [incident] = await tx.select({ id: incidents.id, eventId: incidents.eventId, status: incidents.status, unitId: incidents.assignedSarId, routeId: raceRoutes.id, clock: events.simClock, ...place("incidents.incident_geom") })
+    .from(incidents).innerJoin(raceRoutes, eq(raceRoutes.eventId, incidents.eventId)).innerJoin(events, eq(events.id, incidents.eventId)).where(eq(incidents.id, incidentId));
   if (!incident || incident.status === "RESOLVED") throw gone();
   return incident;
 }
@@ -54,7 +55,7 @@ export async function intercepts(userId: string, incidentId: string): Promise<{ 
     const dispatched = incident.status === "DISPATCHED";
     const net = await networkOf(tx, incident.routeId);
     const options = units.filter((u) => (dispatched ? u.unitId === incident.unitId : u.status === "AVAILABLE"))
-      .map(({ unitId, callsign, type, lat, lng }) => ({ unitId, callsign, type, ...quickestWay(net, { lat, lng }, incident, { flatKmh: FLAT_KMH[type], offTrailKmh: OFF_TRAIL_KMH }) }))
+      .map(({ unitId, callsign, type, lat, lng }) => ({ unitId, callsign, type, ...quickestWay(net, { lat, lng }, incident, paceOf(type)) }))
       .sort((a, b) => a.seconds - b.seconds).slice(0, OFFERED);
     return { options, busy: units.filter((u) => u.status === "DISPATCHED").length, dispatched };
   });
@@ -69,9 +70,11 @@ export async function dispatch(userId: string, incidentId: string, unitId: strin
       const unit = (await unitsOf(tx, incident.eventId)).find((u) => u.unitId === unitId);
       if (!unit) throw new AppError(404, "NOT_FOUND", "This unit does not exist any more. Load the page again.");
       if (unit.status !== "AVAILABLE") throw new AppError(409, "UNIT_BUSY", `${unit.callsign} is on its way to another alert.`);
-      const way = quickestWay(await networkOf(tx, incident.routeId), unit, incident, { flatKmh: FLAT_KMH[unit.type], offTrailKmh: OFF_TRAIL_KMH });
-      const eta = new Date(Date.now() + way.seconds * 1000);
-      const sent = await tx.update(incidents).set({ status: "DISPATCHED", assignedSarId: unitId, dispatchedAt: sql`now()`, arrivalEta: eta })
+      const way = quickestWay(await networkOf(tx, incident.routeId), unit, incident, paceOf(unit.type));
+      // In a simulated race its own clock counts.
+      const sentAt = incident.clock ?? new Date();
+      const eta = new Date(sentAt.getTime() + way.seconds * 1000);
+      const sent = await tx.update(incidents).set({ status: "DISPATCHED", assignedSarId: unitId, dispatchedAt: sentAt, arrivalEta: eta })
         .where(and(eq(incidents.id, incidentId), eq(incidents.status, "OPEN"))).returning({ id: incidents.id });
       if (!sent.length) throw new AppError(409, "ALREADY_SENT", "This alert was changed by someone else a moment ago.");
       return { callsign: unit.callsign, eta };

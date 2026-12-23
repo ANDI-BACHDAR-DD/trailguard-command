@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { deleteRunner, deleteStation, deleteUnit, removeRace, stopKey, withdraw } from "../actions";
+import { deleteRunner, deleteStation, deleteUnit, publish, removeRace, stopKey, withdraw } from "../actions";
 import { CourseProfile } from "@/components/course/course-profile";
 import { ActButton } from "@/components/setup/act-button";
 import { BeaconButton, GatewayButton } from "@/components/setup/key-buttons";
@@ -88,6 +88,15 @@ export default async function SetupPage({ params }: PageProps<"/dashboard/races/
             )}
           </div>
           {editable && <div className="lg:pt-12"><UnitForm raceId={event.id} /></div>}
+        </section>
+
+        <section aria-labelledby="public-title">
+          <h2 id="public-title" className="text-2xl font-extrabold tracking-tight">Page for family and spectators</h2>
+          <p className="mt-2 max-w-[70ch] text-muted">Shows where every runner is along the course, the leaderboard and the check-ins, to anyone with the link. It never shows medical details, emergency contacts or alerts: a runner who called for help reads as racing there.</p>
+          {event.isPublic && <p className="mt-3"><Link href={`/live/${event.slug}`} className="font-semibold text-course underline underline-offset-4">Open the public page</Link></p>}
+          {editable && <div className="mt-4">{event.isPublic
+            ? <ActButton key="off" action={publish.bind(null, event.id, false)}>Take the page offline</ActButton>
+            : <ActButton key="on" action={publish.bind(null, event.id, true)} variant="default" confirm={{ title: "Make this race public?", description: "Names, bib numbers, nationalities and progress of all runners can then be seen by anyone with the link. You can take the page offline again at any time.", action: "Make public" }}>Make this race public</ActButton>}</div>}
         </section>
 
         {editable && (

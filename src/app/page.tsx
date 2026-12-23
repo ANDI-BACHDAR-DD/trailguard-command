@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DemoButton } from "@/components/auth-forms";
 import { CourseProfile } from "@/components/course/course-profile";
 import { Logo } from "@/components/logo";
+import { DEMO_SLUG } from "@/lib/demo/data";
 import { previewRace } from "@/lib/demo/preview";
 
 const race = previewRace(7.25);
@@ -10,7 +11,9 @@ const facts = [
   { title: "Distance along the trail", body: "A straight line across a crater says nothing about a runner's progress. Each position is matched to the course in PostGIS and read as metres from the start, climbs included." },
   { title: "The way out or the way back", body: "This course passes the same lake camp at km 26 and at km 82. The last known distance decides which visit a new signal belongs to." },
   { title: "Cut-offs that know the slope", body: "Ten kilometres can take one hour down the valley and nearly three up to the summit ridge. Projections add up every 100 m still to go with Tobler's hiking function." },
-  { title: "Medical details stay with race control", body: "Blood type, allergies and emergency contacts are protected by row-level security in the database, so only the race's own organizer can read them." },
+  { title: "The way through a dead zone", body: "When a runner comes back after half an hour without signal, the missing track is worked out along the trail, slower uphill than down. While they are away, the map shows where they most likely are." },
+  { title: "Who gets there first", body: "The unit across the ridge looks close and is not. Rescue teams are compared by walking time over the trail network, and the one that is sent shows its arrival time." },
+  { title: "Medical details stay with race control", body: "Families follow a page of their own. It is served by a database role that has no right to blood types, contacts or alerts, so not even a mistake in the code could show them." },
 ];
 
 export default function LandingPage() {
@@ -24,7 +27,7 @@ export default function LandingPage() {
       <section className="mx-auto max-w-6xl px-5 pt-10 pb-10 sm:px-8 sm:pt-16">
         <h1 className="max-w-[17ch] text-5xl leading-[1.02] font-black tracking-tight sm:text-7xl">Know how far every runner really is.</h1>
         <p className="mt-6 max-w-[58ch] text-lg text-muted sm:text-xl">TrailGuard is race control for mountain ultras. It turns raw GPS into distance on the actual trail, and shows who will reach the next aid station before it closes.</p>
-        <div className="mt-8"><DemoButton size="lg" /></div>
+        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3"><DemoButton size="lg" /><Link href={`/live/${DEMO_SLUG}`} className="text-lg font-semibold underline underline-offset-4 hover:decoration-2">See what families see</Link></div>
       </section>
 
       <section aria-labelledby="race-title" className="bg-paper pt-8 pb-8">

@@ -41,13 +41,15 @@ export function reliefStyle(dem: { shared: string; contours: string }): StyleSpe
     layers: [
       { id: "ground", type: "background", paint: { "background-color": "#dbe7c6" } },
       { id: "tints", type: "color-relief", source: "heights", paint: { "color-relief-color": ["interpolate", ["linear"], ["elevation"], ...TINTS.flat()] as unknown as ExpressionSpecification } },
+      { id: "forest", type: "fill", source: "land", "source-layer": "landcover", filter: ["==", ["get", "class"], "wood"], paint: { "fill-color": "#4f8a4c", "fill-opacity": 0.16 } },
       { id: "shade", type: "hillshade", source: "heights", paint: { "hillshade-exaggeration": 0.45, "hillshade-shadow-color": "#5a4636", "hillshade-highlight-color": "#fffaf0", "hillshade-accent-color": "#7a5f45" } },
+      // Below the water: a lake's surface in the height data is never quite level, and would be covered in rings.
+      { id: "contours", type: "line", source: "contours", "source-layer": "contours", paint: { "line-color": "#9a6a3c", "line-opacity": ["case", major, 0.65, 0.3], "line-width": ["case", major, 1.1, 0.6] } },
+      { id: "contour-heights", type: "symbol", source: "contours", "source-layer": "contours", minzoom: 12, filter: major, layout: { "symbol-placement": "line", "text-field": ["concat", ["number-format", ["get", "ele"], {}], " m"], "text-font": ["Noto Sans Regular"], "text-size": 10.5 }, paint: { "text-color": "#7d532c", "text-halo-color": "#f4ead6", "text-halo-width": 1.2 } },
       { id: "water", type: "fill", source: "land", "source-layer": "water", paint: { "fill-color": "#8fc1da" } },
       { id: "streams", type: "line", source: "land", "source-layer": "waterway", minzoom: 10, paint: { "line-color": "#6aa9c7", "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.5, 15, 2] } },
-      { id: "contours", type: "line", source: "contours", "source-layer": "contours", paint: { "line-color": "#9a6a3c", "line-opacity": ["case", major, 0.65, 0.3], "line-width": ["case", major, 1.1, 0.6] } },
       { id: "roads", type: "line", source: "land", "source-layer": "transportation", filter: ["in", ["get", "class"], ["literal", ["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service"]]], paint: { "line-color": "#ffffff", "line-opacity": 0.85, "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.6, 15, 4] } },
       { id: "paths", type: "line", source: "land", "source-layer": "transportation", minzoom: 11, filter: ["in", ["get", "class"], ["literal", ["path", "track"]]], paint: { "line-color": "#6b5644", "line-dasharray": [3, 2], "line-width": 1 } },
-      { id: "contour-heights", type: "symbol", source: "contours", "source-layer": "contours", minzoom: 12, filter: major, layout: { "symbol-placement": "line", "text-field": ["concat", ["number-format", ["get", "ele"], {}], " m"], "text-font": ["Noto Sans Regular"], "text-size": 10.5 }, paint: { "text-color": "#7d532c", "text-halo-color": "#f4ead6", "text-halo-width": 1.2 } },
       { id: "lakes", type: "symbol", source: "land", "source-layer": "water_name", layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Italic"], "text-size": 12, "text-max-width": 7 }, paint: { "text-color": "#1f5877", "text-halo-color": "#d6eaf3", "text-halo-width": 1.2 } },
       { id: "villages", type: "symbol", source: "land", "source-layer": "place", filter: ["in", ["get", "class"], ["literal", ["city", "town", "village"]]], layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 8, 10, 14, 14] }, paint: { "text-color": "#2c3a34", "text-halo-color": "#ffffff", "text-halo-width": 1.4 } },
       { id: "peaks", type: "symbol", source: "land", "source-layer": "mountain_peak", minzoom: 9, filter: ["has", "name"], layout: { "text-field": ["concat", "▲ ", ["get", "name"], ["case", ["has", "ele"], ["concat", "\n", ["number-format", ["get", "ele"], {}], " m"], ""]], "text-font": ["Noto Sans Bold"], "text-size": 11.5 }, paint: { "text-color": "#3b2a1c", "text-halo-color": "#fbf4e9", "text-halo-width": 1.4 } },
@@ -112,3 +114,44 @@ export function ring({ lng, lat }: { lng: number; lat: number }, radius: number)
   return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [Array.from({ length: 49 }, (_, i) => [lng + dLng * Math.cos((i / 24) * Math.PI), lat + dLat * Math.sin((i / 24) * Math.PI)])] } };
 }
 export const way = (path: [number, number][]) => collection([line(path)]);
+
+/** A dot every kilometre, with a number to show at each size of the map. */
+export function kilometres(vertices: readonly Vertex[], total: number): FeatureCollection {
+  return collection(Array.from({ length: Math.floor(total / 1000) }, (_, i) => {
+    const { lng, lat } = courseAt(vertices, (i + 1) * 1000);
+    const [km, every] = [i + 1, (i + 1) % 10 === 0 ? 10 : (i + 1) % 5 === 0 ? 5 : 1];
+    return { type: "Feature", properties: { km, every }, geometry: { type: "Point", coordinates: [lng, lat] } };
+  }));
+}
+
+/**
+ * The compass direction to look in for the whole course: from its middle towards the highest point, so that the mountain
+ * stands behind the runners and not in front of them.
+ */
+export function towardsSummit(vertices: readonly Vertex[]): number {
+  const [lngs, lats] = [vertices.map((v) => v[0]), vertices.map((v) => v[1])];
+  const middle = (values: number[]) => (values.reduce((a, b) => Math.min(a, b), Infinity) + values.reduce((a, b) => Math.max(a, b), -Infinity)) / 2;
+  const [lng, lat] = [middle(lngs), middle(lats)];
+  const top = vertices.reduce((best, v) => (v[2] > best[2] ? v : best));
+  const [east, north] = [(top[0] - lng) * Math.cos((lat * Math.PI) / 180), top[1] - lat];
+  return Math.hypot(east, north) < 0.005 ? 0 : Math.round((Math.atan2(east, north) * 180) / Math.PI);
+}
+
+/** The camera that shows the whole course in a box of this size, looking in a compass direction. */
+export function cameraFor(vertices: readonly Vertex[], bearing: number, box: { width: number; height: number }, margin = 56): { center: [lng: number, lat: number]; zoom: number } {
+  // Web Mercator, in units of the world's width, turned so that the direction looked in is up.
+  const turn = (bearing * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  const down = (lat: number) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI);
+  let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const [lng, lat] of vertices) {
+    const [x, y] = [lng / 360 + 0.5, down(lat)];
+    const [across, along] = [x * cos + y * sin, -x * sin + y * cos];
+    [left, right, top, bottom] = [Math.min(left, across), Math.max(right, across), Math.min(top, along), Math.max(bottom, along)];
+  }
+  const [across, along] = [(left + right) / 2, (top + bottom) / 2];
+  const [x, y] = [across * cos - along * sin, across * sin + along * cos];
+  const room = (size: number) => Math.max(80, size - 2 * margin);
+  const zoom = Math.log2(Math.min(room(box.width) / (right - left), room(box.height) / (bottom - top)) / 512);
+  return { center: [(x - 0.5) * 360, (360 / Math.PI) * Math.atan(Math.exp((0.5 - y) * 2 * Math.PI)) - 90], zoom };
+}

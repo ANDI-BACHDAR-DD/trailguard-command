@@ -8,9 +8,11 @@ import { lineStringZ, type LngLatEle } from "../geo/sql";
 import { gradeAdjustedPace } from "../geo/tobler";
 import { projectCutoff } from "../race/cutoff";
 import { createRandom } from "../race/random";
-import { flatSpeedFor, simulateRunner, type Stop } from "../race/simulate";
+import { simulateRunner } from "../race/simulate";
 import { rebuildGaps } from "../telemetry/gaps";
-import { contactPhone, DEMO_EVENT_ID, DEMO_OWNER, DEMO_SLUG, EVENT, FINISH, ROUTE, RUNNERS, STATIONS } from "./data";
+import { contactPhone, DEMO_EVENT_ID, DEMO_OWNER, DEMO_SLUG, EVENT, FINISH, ROUTE, STATIONS } from "./data";
+import { heartRate, planField } from "./plan";
+import { STORY } from "./story";
 
 const [MINUTE, HOUR] = [60, 3600];
 const TRACK_HOURS = 2;
@@ -44,15 +46,26 @@ export async function seedExample({ ownerId, now = new Date() }: { ownerId: stri
 }
 
 /**
+ * Rebuilds one example race in place, either as the standing demo or at the point where the simulation begins. Its id and
+ * its public address stay the same, so nobody watching has to go anywhere else.
+ */
+export async function rebuildRace(tx: Tx, { ownerId, id, slug, now, simulated }: { ownerId: string; id: string; slug: string; now: Date; simulated: boolean }) {
+  await tx.delete(events).where(and(eq(events.id, id), eq(events.isDemo, true)));
+  await buildRace(tx, { ownerId, now, id, slug, simulated });
+  // Keeps the next visitor's login from rebuilding it in the middle.
+  await tx.update(profiles).set({ demoSeededAt: new Date() }).where(eq(profiles.id, ownerId));
+}
+
+/**
  * The race about seven hours in: leaders past the lake and down the Torean valley, the last runners on the summit ridge.
  * Positions are not written by hand. Every runner is simulated over the compiled course at the speed its slopes allow.
  */
-async function buildRace(tx: Tx, { ownerId, now, id, slug }: { ownerId: string; now: Date; id: string; slug: string }) {
-  // Races start on the half hour.
-  const start = new Date(Math.floor((now.getTime() - 7 * HOUR * 1000) / (30 * 60_000)) * 30 * 60_000);
+async function buildRace(tx: Tx, { ownerId, now, id, slug, simulated = false }: { ownerId: string; now: Date; id: string; slug: string; simulated?: boolean }) {
+  // Races start on the half hour. A simulated one starts exactly seven hours ago, so that it is the same race every time.
+  const start = new Date(simulated ? now.getTime() - STORY.hours * HOUR * 1000 : Math.floor((now.getTime() - 7 * HOUR * 1000) / (30 * 60_000)) * 30 * 60_000);
   const elapsed = (now.getTime() - start.getTime()) / 1000;
   const time = (seconds: number) => new Date(start.getTime() + seconds * 1000);
-  await tx.insert(events).values({ id, organizerId: ownerId, slug, startTime: start, status: "LIVE", isDemo: true, ...EVENT });
+  await tx.insert(events).values({ id, organizerId: ownerId, slug, startTime: start, status: "LIVE", isDemo: true, isPublic: true, ...EVENT, ...(simulated && { simFrom: now, simClock: now, simTickedAt: new Date() }) });
   await tx.execute(sql`insert into trailguard.race_routes (event_id, name, attribution, route_geom)
     values (${id}, ${ROUTE.name}, ${ROUTE.attribution}, ${lineStringZ(course as unknown as LngLatEle[])})`);
   const [route] = await tx.select().from(raceRoutes).where(eq(raceRoutes.eventId, id));
@@ -67,22 +80,11 @@ async function buildRace(tx: Tx, { ownerId, now, id, slug }: { ownerId: string; 
     from jsonb_to_recordset(${JSON.stringify(stations)}::jsonb) as s (kind trailguard.station_kind, name text, sequence int, distance float8, cutoff float8, gear text),
       lateral (select trailguard.point_at(${route!.id}, s.distance) as at) p`);
 
-  const random = createRandom(100);
-  const summit = profile.reduce((best, p) => (p.ele_m > best.ele_m ? p : best));
-  const placed = {
-    valley: 31_000,
-    "crater descent": 23_600,
-    // Between two stations and below the rescue units, so that who gets there first is a real question.
-    "lake descent": 28_400,
-    "summit ridge": profile.find((p) => p.ele_m >= 3400 && p.dist_m < summit.dist_m)!.dist_m,
-  };
-  const field = RUNNERS.map((r, index) => {
-    const stops: Stop[] = STATIONS.map((s, i) => ({ sequence: i + 1, distance: s.distance, dwellSeconds: Math.round(s.dwellMinutes * MINUTE * random.between(0.7, 1.6)) }));
-    // Beacons do not ping in step, so each runner's last signal is a little older than now.
-    const pinged = elapsed - (r.silentMinutes ? r.silentMinutes * MINUTE : random.between(5, 100));
-    const stopped = (r.stoppedMinutes ?? 0) * MINUTE;
+  // Only for how far each GPS point wanders. What decides the race itself is in the plan.
+  const random = createRandom(200);
+  const field = planField(profile, elapsed, simulated).map((r) => {
+    const { pinged, stopped, flatKmh, stops } = r;
     const base = { profile, stops, until: pinged - stopped };
-    const flatKmh = r.at ? flatSpeedFor(placed[r.at], base) : r.flatKmh;
     const race = simulateRunner({ ...base, flatKmh, retiresAt: r.retiresAt, fixEvery: PING_SECONDS, fixesFrom: elapsed - TRACK_HOURS * HOUR });
     // Someone who sits down keeps sending the same place.
     for (let at = pinged - stopped; at < pinged; at += PING_SECONDS) race.fixes.push({ at, distance: race.distance, speedKmh: 0 });
@@ -92,14 +94,14 @@ async function buildRace(tx: Tx, { ownerId, now, id, slug }: { ownerId: string; 
     const cutoff = next && !withdrew ? projectCutoff({ profile, from: race.distance, to: next.distance, flatKmh, elapsedSeconds: pinged, cutoffSeconds: next.cutoff }) : null;
     const grade = gradeAt(profile, race.distance);
     return {
-      ...r, index, race, next, cutoff, withdrew, lastSeen,
+      ...r, race, next, cutoff, withdrew, lastSeen,
       row: {
-        bib: r.bib, name: r.name, gender: r.gender, nationality: r.nationality, blood: r.blood, allergies: r.allergies, contact: r.contact, phone: contactPhone(index),
+        bib: r.bib, name: r.name, gender: r.gender, nationality: r.nationality, blood: r.blood, allergies: r.allergies, contact: r.contact, phone: contactPhone(r.index),
         status: withdrew ? "DNF" : stopped ? "STATIONARY_DANGER" : race.finishedAt !== null ? "FINISHED" : race.resting ? "AT_AID_STATION" : "RACING",
         distance: race.distance, elevation: Math.round(elevationAt(profile, race.distance)),
         gap: race.resting || stopped || race.finishedAt !== null ? null : gradeAdjustedPace(speedAt(profile, race.distance, flatKmh, pinged), grade),
-        cot: cutoff?.status ?? "ON_TRACK", eta: cutoff && time(cutoff.etaSeconds).toISOString(), flat: flatKmh, battery: Math.round(random.between(38, 91)),
-        heart: withdrew ? null : Math.round(race.resting ? random.between(92, 112) : random.between(128, 168)), seen: time(lastSeen).toISOString(),
+        cot: cutoff?.status ?? "ON_TRACK", eta: cutoff && time(cutoff.etaSeconds).toISOString(), flat: flatKmh, battery: r.battery,
+        heart: withdrew ? null : heartRate(r.pulse, race.resting), seen: time(lastSeen).toISOString(),
         stay: stopped ? time(pinged - stopped).toISOString() : null,
       },
     };

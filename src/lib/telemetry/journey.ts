@@ -22,7 +22,9 @@ export function advance(journey: Journey, fixes: readonly Fix[], stations: reado
   let { at, distance, stay } = journey;
   const visits = new Map(journey.visits.map((v) => [v.stationId, { ...v }]));
   for (const fix of fixes) {
-    if (!stay || metresApart(stay, fix) > STAY_RADIUS_M) stay = { lat: fix.lat, lng: fix.lng, since: fix.at };
+    // A rest at an aid station is not lying on the trail, even when the way out leads back past the way in.
+    const leftStation = !fix.stationId && [...visits.values()].some((v) => v.outAt === null);
+    if (!stay || leftStation || metresApart(stay, fix) > STAY_RADIUS_M) stay = { lat: fix.lat, lng: fix.lng, since: fix.at };
 
     for (const s of stations) {
       if (s.id === fix.stationId || visits.has(s.id) || s.distance <= distance || s.distance > fix.distance) continue;

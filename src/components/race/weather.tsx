@@ -1,10 +1,11 @@
+import { stormyWeather } from "@/lib/demo/story";
 import { windChill } from "@/lib/risk/hypothermia";
 import { courseWeather, type WeatherPlace } from "@/lib/risk/weather";
 import { formatMetres, formatTime } from "@/lib/utils";
 
 /** The same numbers the hypothermia rules use. Loaded on its own, so a slow weather service does not hold up the race. */
-export async function CourseWeather({ eventId, places, timeZone }: { eventId: string; places: WeatherPlace[]; timeZone: string }) {
-  const all = await courseWeather(eventId, places);
+export async function CourseWeather({ eventId, places, timeZone, clock }: { eventId: string; places: WeatherPlace[]; timeZone: string; clock: Date | null }) {
+  const all = clock ? stormyWeather(places, clock) : await courseWeather(eventId, places);
   // A camp that serves on the way out and back is one place.
   const weather = all?.filter((w, i) => all.findIndex((o) => o.elevation === w.elevation && Math.abs(o.lat - w.lat) < 0.001) === i).sort((a, b) => b.elevation - a.elevation);
   if (!weather?.length) return <p className="mt-4 text-muted">The weather service is not answering. Positions are still checked, only without the cold.</p>;
@@ -21,7 +22,7 @@ export async function CourseWeather({ eventId, places, timeZone }: { eventId: st
           );
         })}
       </ul>
-      <p className="mt-2 text-sm text-muted">At {formatTime(new Date(weather[0]!.at), timeZone)}, by <a href="https://open-meteo.com/" className="underline underline-offset-4">Open-Meteo</a>.</p>
+      <p className="mt-2 text-sm text-muted">At {formatTime(new Date(weather[0]!.at), timeZone)}, {clock ? "invented for the simulation." : <>by <a href="https://open-meteo.com/" className="underline underline-offset-4">Open-Meteo</a>.</>}</p>
     </>
   );
 }

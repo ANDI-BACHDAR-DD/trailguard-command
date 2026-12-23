@@ -13,6 +13,6 @@ export default async function CommandPage({ params }: PageProps<"/dashboard/comm
   const { user } = await requireMember(`/dashboard/command/${id.data}`);
   const course = await loadCourse(user.id, id.data);
   if (!course) notFound();
-  const now = new Date();
-  return <CommandCenter course={course} initial={await loadLive(user.id, id.data)} initialSeconds={(now.getTime() - Date.parse(course.event.start)) / 1000} />;
+  const live = await loadLive(user.id, id.data);
+  return <CommandCenter course={course} initial={live} initialSeconds={(new Date().getTime() - Date.parse(live.start)) / 1000} />;
 }

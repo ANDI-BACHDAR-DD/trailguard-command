@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { courseAt, recorded, ring, slice, STEEPNESS, steepnessLines } from "@/components/command/map-style";
-import { markOf } from "@/components/command/marks";
+import { cameraFor, courseAt, recorded, ring, slice, STEEPNESS, steepnessLines, towardsSummit } from "@/components/map/map-style";
+import { markOf } from "@/components/map/marks";
 import { distance3d, profileOf } from "@/lib/geo/distance";
 import type { Vertex } from "@/lib/geo/network";
 import { RINJANI } from "./support/fixtures";
@@ -41,5 +41,24 @@ describe("what the map draws", () => {
     expect(markOf({ ...base, silent: 20 })).toBe("lost");
     expect(markOf({ ...base, silent: 20, status: "SOS_EMERGENCY" })).toBe("critical");
     expect(markOf({ ...base, status: "DNF" })).toBe("stopped");
+  });
+});
+
+describe("the opening view", () => {
+  const box = { width: 1000, height: 600 };
+  const square = [[116.0, -8.5, 0, 0], [116.2, -8.5, 0, 1], [116.2, -8.3, 0, 2], [116.0, -8.3, 0, 3]] as unknown as Vertex[];
+  test("is centred on the course and holds it, whichever way it looks", () => {
+    for (const bearing of [0, 45, 170, -90]) {
+      const { center, zoom } = cameraFor(square, bearing, box);
+      expect(center[0]).toBeCloseTo(116.1, 2);
+      expect(center[1]).toBeCloseTo(-8.4, 2);
+      // 0.2 degrees of longitude in pixels.
+      expect((0.2 / 360) * 512 * 2 ** zoom).toBeLessThan(600);
+      expect((0.2 / 360) * 512 * 2 ** zoom).toBeGreaterThan(300);
+    }
+  });
+  test("looks from the middle of the course at its highest point", () => {
+    expect(towardsSummit([[0, 0, 0, 0], [1, 0, 0, 1], [1, 1, 0, 2], [0.5, 1, 900, 3]] as unknown as Vertex[])).toBe(0);
+    expect(towardsSummit([[0, 0, 0, 0], [1, 0.5, 900, 1], [0, 1, 0, 2]] as unknown as Vertex[])).toBe(90);
   });
 });

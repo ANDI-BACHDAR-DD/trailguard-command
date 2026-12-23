@@ -11,7 +11,7 @@ import { errorFields, fieldErrors, type FormState } from "@/lib/form";
 import { GpxError, longestStep, MAX_GPX_BYTES, parseGpx } from "@/lib/geo/gpx";
 import { rateLimit } from "@/lib/rate-limit";
 import { readRoster } from "@/lib/race/roster";
-import { addRunners, addStation, addUnit, createRace, deleteRace, issueBeacon, issueGateway, removeRunner, removeStation, removeUnit, resolveIncident, revokeKey, withdrawRunner } from "@/lib/race/setup";
+import { addRunners, addStation, addUnit, createRace, deleteRace, issueBeacon, issueGateway, removeRunner, removeStation, removeUnit, resolveIncident, revokeKey, setPublic, withdrawRunner } from "@/lib/race/setup";
 import { dispatch, recall } from "@/lib/race/rescue";
 import { fromLocal } from "@/lib/time-zone";
 
@@ -108,6 +108,8 @@ export async function saveUnit(event: string, _: FormState, form: FormData): Pro
 }
 export const deleteUnit = async (event: string, unitId: string) => change("unit.remove", async (user) => { ownAccount(user); await removeUnit(user.id, id.parse(event), id.parse(unitId)); });
 export const stopKey = async (keyId: string) => change("key.revoke", async (user) => { ownAccount(user); await revokeKey(user.id, id.parse(keyId)); });
+
+export const publish = async (event: string, isPublic: boolean) => change("race.publish", async (user) => { ownAccount(user); await setPublic(user.id, id.parse(event), isPublic); });
 
 export async function removeRace(event: string): Promise<FormState> {
   const result = await change("race.delete", async (user) => { ownAccount(user); await deleteRace(user.id, id.parse(event)); });

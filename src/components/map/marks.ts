@@ -11,6 +11,8 @@ export function markOf(r: Pick<LiveRunner, "status" | "cutoff" | "silent">): Mar
   if (r.silent !== null) return "lost";
   return r.status === "FINISHED" || r.cutoff === "ON_TRACK" ? "ok" : "warn";
 }
+/** What the map needs to know about a runner. */
+export type MapRunner = { id: string; name: string; bib: string; distance: number; lng: number | null; lat: number | null; mark: Mark };
 export const MARKS: Record<Mark, { label: string; shape: string; hex: string }> = {
   ok: { label: "On schedule", shape: "size-3.5 rounded-full bg-ok", hex: "#14693f" },
   lost: { label: "Out of contact", shape: "size-3.5 rounded-full bg-white border-[3.5px] !border-[#d97a00]", hex: "#d97a00" },

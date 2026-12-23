@@ -112,7 +112,7 @@ export async function withdrawRunner(userId: string, runnerId: string) {
 /** F-09 comes later; closing an alert is needed as soon as alerts exist. The runner's status follows what is still open. */
 export async function resolveIncident(userId: string, incidentId: string) {
   await asUser(userId, async (tx) => {
-    const [closed] = await tx.update(incidents).set({ status: "RESOLVED", resolvedAt: sql`greatest(now(), ${incidents.createdAt})`, resolvedBy: userId })
+    const [closed] = await tx.update(incidents).set({ status: "RESOLVED", resolvedAt: sql`greatest(coalesce((select e.sim_clock from trailguard.events e where e.id = ${incidents.eventId}), now()), ${incidents.createdAt})`, resolvedBy: userId })
       .where(and(eq(incidents.id, incidentId), sql`${incidents.status} <> 'RESOLVED'`)).returning({ runnerId: incidents.runnerId, type: incidents.type });
     if (!closed) throw gone("alert");
     await tx.execute(sql`
@@ -168,6 +168,12 @@ export async function issueGateway(userId: string, eventId: string): Promise<str
 
 export async function revokeKey(userId: string, keyId: string) {
   await asUser(userId, (tx) => tx.update(ingestKeys).set({ revokedAt: sql`now()` }).where(and(eq(ingestKeys.id, keyId), isNull(ingestKeys.revokedAt))));
+}
+
+/** Puts the race on its public page, or takes it off. */
+export async function setPublic(userId: string, eventId: string, isPublic: boolean) {
+  const changed = await asUser(userId, (tx) => tx.update(events).set({ isPublic }).where(eq(events.id, eventId)).returning({ id: events.id }));
+  if (!changed.length) throw gone("race");
 }
 
 export async function deleteRace(userId: string, eventId: string) {

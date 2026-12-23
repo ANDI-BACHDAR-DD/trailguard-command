@@ -6,12 +6,12 @@ import { climbBetween } from "@/lib/geo/effort";
 import { elevationAt, gradeAt } from "@/lib/geo/course";
 import type { Course, Live } from "@/lib/race/command";
 import { formatKm, formatMetres } from "@/lib/utils";
-import { markOf, MARKS } from "./marks";
+import { markOf, MARKS } from "../map/marks";
 
 const MOST_POINTS = 500;
 
 /** The course from the side. Moving along it moves a ring on the map; a click takes the map there. */
-export function Scrubber({ course, live, selected, onScrub, onGo }: { course: Course; live: Live; selected: string | null; onScrub: (m: number | null) => void; onGo: (m: number) => void }) {
+export function Scrubber({ course, live, selected, probably, onScrub, onGo }: { course: Course; live: Live; selected: string | null; probably: { from: number; likely: number; to: number } | null; onScrub: (m: number | null) => void; onGo: (m: number) => void }) {
   const { profile, total } = course.route;
   const data = useMemo(() => { const every = Math.ceil(profile.length / MOST_POINTS); return profile.filter((_, i) => i % every === 0 || i === profile.length - 1).map((p) => ({ m: p.dist_m, ele: p.ele_m })); }, [profile]);
   const step = [1, 2, 5, 10, 20, 50].find((km) => total / 1000 / km <= 12) ?? 100;
@@ -27,10 +27,12 @@ export function Scrubber({ course, live, selected, onScrub, onGo }: { course: Co
           <XAxis dataKey="m" type="number" domain={[0, total]} ticks={ticks} tickFormatter={(m: number) => (m === 0 ? "0 km" : String(m / 1000))} tick={{ fontSize: 12, fill: "#4b5d55" }} tickLine={false} axisLine={{ stroke: "#16241f" }} height={22} />
           <YAxis dataKey="ele" domain={[0, "auto"]} tickCount={4} tickFormatter={(m: number) => m.toLocaleString("en-US")} tick={{ fontSize: 12, fill: "#7d532c" }} tickLine={false} axisLine={false} width={48} />
           {live.gaps.filter((g) => !selected || g.runnerId === selected).map((g) => <ReferenceArea key={g.id} x1={g.from} x2={g.to} fill="#d97a00" fillOpacity={0.22} strokeOpacity={0} />)}
+          {probably && <ReferenceArea x1={probably.from} x2={probably.to} fill="#d97a00" fillOpacity={0.4} strokeOpacity={0} />}
           <Area dataKey="ele" type="linear" stroke="#8e1f7b" strokeWidth={2} fill="#e8e9c4" fillOpacity={0.9} isAnimationActive={false} dot={false} activeDot={{ r: 5, stroke: "#16241f", strokeWidth: 3, fill: "#fff" }} />
           {course.stations.map((s) => <ReferenceLine key={s.id} x={s.distance} stroke="#8e1f7b" strokeOpacity={0.55} strokeDasharray="2 3" label={{ value: s.kind === "FINISH" ? "F" : s.sequence, position: "top", fill: "#8e1f7b", fontSize: 12, fontWeight: 800 }} />)}
           {live.runners.filter((r) => r.seen && r.id !== selected).map((r) => <ReferenceDot key={r.id} x={r.distance} y={elevationAt(profile, r.distance)} r={3.5} fill={MARKS[markOf(r)].hex} stroke="#fff" strokeWidth={1} />)}
           {chosen?.seen && <ReferenceDot x={chosen.distance} y={elevationAt(profile, chosen.distance)} r={7} fill={MARKS[markOf(chosen)].hex} stroke="#16241f" strokeWidth={3} />}
+          {probably && <ReferenceDot x={probably.likely} y={elevationAt(profile, probably.likely)} r={6} fill="#fff" stroke="#a84e00" strokeWidth={2.5} strokeDasharray="3 2" />}
           <Tooltip isAnimationActive={false} cursor={{ stroke: "#16241f", strokeWidth: 1.5 }} content={({ active, label }) => {
             if (!active || label === undefined) return null;
             const m = Number(label);

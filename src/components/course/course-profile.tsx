@@ -16,8 +16,10 @@ const STATE = {
 } as const;
 
 /** The course from the side with everyone on it. Point at a runner, tab to one, or pick one in the table. */
-export function CourseProfile({ profile, stations, runners, gaps, selected, onSelect, className }: {
+export function CourseProfile({ profile, stations, runners, gaps, selected, onSelect, className, showStates = true }: {
   profile: Profile; stations: readonly ProfileStation[]; runners: readonly ProfileRunner[]; gaps?: readonly { from: number; to: number }[]; selected?: string | null; onSelect?: (bib: string) => void; className?: string;
+  /** Off for spectators, who are not told how a runner is doing. */
+  showStates?: boolean;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const caption = useId();
@@ -67,7 +69,7 @@ export function CourseProfile({ profile, stations, runners, gaps, selected, onSe
         <span className="sr-only">Elevation profile of the course with aid stations and runners.</span>
         {stations.some((s) => s.kind === "AID_STATION") && <span className="inline-flex items-center gap-2"><span className="size-4 rounded-full border-[2.5px] border-course" aria-hidden />Aid station</span>}
         {!!gaps?.length && <span className="inline-flex items-center gap-2"><span className="w-6 border-t-4 border-dashed border-[#d97a00]" aria-hidden />Reconstructed track</span>}
-        {(Object.keys(STATE) as (keyof typeof STATE)[]).filter((k) => runners.some((r) => r.state === k)).map((k) => (
+        {showStates && (Object.keys(STATE) as (keyof typeof STATE)[]).filter((k) => runners.some((r) => r.state === k)).map((k) => (
           <span key={k} className="inline-flex items-center gap-2"><span className={cn("size-2.5", STATE[k].shape)} aria-hidden />{STATE[k].label}</span>
         ))}
       </figcaption>

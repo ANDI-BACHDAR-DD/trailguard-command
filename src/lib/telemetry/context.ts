@@ -8,7 +8,7 @@ import type { WeatherPlace } from "../risk/weather";
 import type { StationInfo } from "./journey";
 
 export type RaceContext = {
-  eventId: string; title: string; timeZone: string; start: number; isDemo: boolean; status: "UPCOMING" | "LIVE" | "COMPLETED";
+  eventId: string; title: string; timeZone: string; start: number; isDemo: boolean; simulated: boolean; status: "UPCOMING" | "LIVE" | "COMPLETED";
   routeId: string; profile: Profile; stations: StationInfo[]; places: WeatherPlace[];
 };
 
@@ -41,7 +41,7 @@ export async function loadContext(eventId: string, now: number): Promise<RaceCon
     const profile = await profileFor(tx, event.routeId);
     const top = profile.reduce((best, p) => (p.ele_m > best.ele_m ? p : best));
     return {
-      eventId, title: event.event.title, timeZone: event.event.timeZone, start: event.event.startTime.getTime(), isDemo: event.event.isDemo, status, routeId: event.routeId, profile,
+      eventId, title: event.event.title, timeZone: event.event.timeZone, start: event.event.startTime.getTime(), isDemo: event.event.isDemo, simulated: event.event.simClock !== null, status, routeId: event.routeId, profile,
       stations: rows.map((s) => ({ id: s.id, kind: s.kind, name: s.name, sequence: s.sequence, distance: s.distance, cutoff: new Date(s.cutoff).getTime() })),
       places: [{ name: "Highest point", lat: top.lat, lng: top.lng, elevation: top.ele_m }, ...rows.map(({ name, lat, lng, elevation }) => ({ name, lat, lng, elevation }))],
     };
