@@ -65,6 +65,8 @@ describe("the way along the trail", () => {
 let [owner, stranger] = ["", ""];
 beforeAll(async () => {
   [owner, stranger] = [(await signUp()).id, (await signUp()).id];
+  // Its id is fixed, and another file may have built one for another owner.
+  await admin`delete from trailguard.events where id = ${DEMO_EVENT_ID}`;
   // The race starts on the half hour, so positions depend on the time. Fixed, so that they do not.
   await seedDemo({ ownerId: owner, now: new Date("2026-12-23T06:10:00Z") });
 });
@@ -97,21 +99,21 @@ describe("on Rinjani", () => {
     expect((performance.now() - start) / 20).toBeLessThan(50);
   });
   test("offers the two units that arrive first, soonest first", async () => {
-    const alert = await alertOf("100K-019");
+    const alert = await alertOf("100K-008");
     expect(alert).toMatchObject({ type: "STATIONARY_DANGER", status: "OPEN" });
     const { options, busy } = await intercepts(owner, alert.id);
     expect(busy).toBe(0);
     expect(options).toHaveLength(2);
     expect(options[0]!.seconds).toBeLessThanOrEqual(options[1]!.seconds);
-    expect(options[0]!.seconds).toBeGreaterThan(60);
+    expect(options[0]!.seconds).toBeGreaterThan(900);
     for (const o of options) expect(o.path.at(-1)![1]).toBeCloseTo(alert.lat!, 5);
   });
   test("sending, calling back and closing keep the unit's own status true", async () => {
-    const alert = await alertOf("100K-019");
+    const alert = await alertOf("100K-008");
     const alpha = await unit("SAR-ALPHA-1");
     const { eta } = await dispatch(owner, alert.id, alpha.id);
-    expect(eta.getTime()).toBeGreaterThan(Date.now() + 60_000);
-    expect(await alertOf("100K-019")).toMatchObject({ status: "DISPATCHED", unit: "SAR-ALPHA-1", eta: eta.toISOString() });
+    expect(eta.getTime()).toBeGreaterThan(Date.now() + 900_000);
+    expect(await alertOf("100K-008")).toMatchObject({ status: "DISPATCHED", unit: "SAR-ALPHA-1", eta: eta.toISOString() });
     expect((await unit("SAR-ALPHA-1")).status).toBe("DISPATCHED");
     expect((await intercepts(owner, alert.id)).options.map((o) => o.callsign)).toEqual(["SAR-ALPHA-1"]);
     await expect(dispatch(owner, alert.id, (await unit("SAR-BRAVO-2")).id)).rejects.toMatchObject({ code: "ALREADY_SENT" });
@@ -119,7 +121,7 @@ describe("on Rinjani", () => {
 
     await recall(owner, alert.id);
     expect(await unit("SAR-ALPHA-1")).toEqual(alpha);
-    expect(await alertOf("100K-019")).toMatchObject({ status: "OPEN", unit: null, eta: null });
+    expect(await alertOf("100K-008")).toMatchObject({ status: "OPEN", unit: null, eta: null });
 
     await dispatch(owner, alert.id, alpha.id);
     await resolveIncident(owner, alert.id);

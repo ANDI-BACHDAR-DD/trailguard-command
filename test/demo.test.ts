@@ -44,6 +44,10 @@ describe("the Rinjani demo race", () => {
     expect(byBib(21).elevation).toBeGreaterThanOrEqual(3380);
     expect(byBib(21).elevation).toBeLessThanOrEqual(3420);
   });
+  test("one runner has not moved for 19 minutes, and there is an alert that says so", () => {
+    expect(byBib(8)).toMatchObject({ status: "STATIONARY_DANGER", distance: expect.closeTo(28_400, -1) });
+    expect(race.alerts.filter((a) => a.type === "STATIONARY_DANGER")).toMatchObject([{ bib: "100K-008", status: "OPEN" }]);
+  });
   test("check-ins agree with distances: a runner has visited exactly the stations behind them", async () => {
     const rows = await admin<{ wrong: number }[]>`
       select count(*)::int as wrong from trailguard.runners r join trailguard.aid_stations s using (event_id)

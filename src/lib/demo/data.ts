@@ -22,8 +22,8 @@ export const FINISH = { name: "Sembalun Lawang", cutoffHours: 38 };
 
 type DemoRunner = {
   bib: string; name: string; gender: "M" | "F"; nationality: string; blood: string; allergies: string | null; contact: string;
-  /** Flat-ground speed in km/h, or where to be on the course right now. The three `at` runners are the ones to watch. */
-  flatKmh: number; at?: "valley" | "crater descent" | "summit ridge"; retiresAt?: number;
+  /** Flat-ground speed in km/h, or where to be on the course right now. The `at` runners are the ones to watch. */
+  flatKmh: number; at?: "valley" | "crater descent" | "summit ridge" | "lake descent"; retiresAt?: number;
   /** Out of contact for this long, right now. */
   silentMinutes?: number;
   /** Sitting on the trail for this long, away from any station. The alert someone should answer first. */
@@ -46,7 +46,7 @@ export const RUNNERS: readonly DemoRunner[] = [
   runner(5, "Teo Wen Jie", "M", "SGP", "O+", "Ibuprofen", "Teo Mei Lin", 9.2),
   runner(6, "Callum Rosewarne", "M", "AUS", "A-", null, "Tess Rosewarne", 8.8),
   runner(7, "Dewi Anjarsari", "F", "IDN", "B+", "Penicillin", "Agus Anjarsari", 8.4, { at: "valley", silentMinutes: 28 }),
-  runner(8, "Priya Venkatesan", "F", "IND", "AB+", null, "Arun Venkatesan", 7.9),
+  runner(8, "Priya Venkatesan", "F", "IND", "AB+", "Codeine", "Arun Venkatesan", 7.9, { at: "lake descent", stoppedMinutes: 19 }),
   runner(9, "Lucas Ferreirinha", "M", "PRT", "O+", null, "Ines Ferreirinha", 8.1, { lost: { from: 52, to: 40 } }),
   runner(10, "Nur Aisyah Zulkarnain", "F", "MYS", "O+", null, "Hafiz Zulkarnain", 7.6),
   runner(11, "Made Suardika", "M", "IDN", "A+", "Peanuts", "Ni Luh Suardika", 7.7),
@@ -57,7 +57,7 @@ export const RUNNERS: readonly DemoRunner[] = [
   runner(16, "Yoga Pramudya", "M", "IDN", "B-", null, "Ratih Pramudya", 6.7),
   runner(17, "Claire Beaumanoir", "F", "FRA", "A+", "Bee stings", "Luc Beaumanoir", 6.6),
   runner(18, "Ignatius Lumentut", "M", "IDN", "O+", null, "Grace Lumentut", 6.2),
-  runner(19, "Somchai Rattanakul", "M", "THA", "B+", null, "Malee Rattanakul", 6.0, { stoppedMinutes: 19 }),
+  runner(19, "Somchai Rattanakul", "M", "THA", "B+", null, "Malee Rattanakul", 6.0),
   runner(20, "Wulan Kartikasari", "F", "IDN", "AB+", null, "Dimas Kartika", 5.8),
   runner(21, "Tobias Lindqvist", "M", "SWE", "A-", "Aspirin", "Karin Lindqvist", 4.4, { at: "summit ridge" }),
   runner(22, "Fitri Handayani", "F", "IDN", "O+", null, "Budi Handayani", 5.4),

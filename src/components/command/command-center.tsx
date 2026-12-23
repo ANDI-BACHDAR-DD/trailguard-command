@@ -51,7 +51,7 @@ function Center({ course, initial, initialSeconds }: { course: Course; initial: 
 
   return (
     <div className={cn("grid bg-paper lg:h-[calc(100dvh-3.8125rem)] lg:grid-rows-[minmax(0,1fr)_auto]", runner ? "lg:grid-cols-[19rem_minmax(0,1fr)_22rem]" : "lg:grid-cols-[19rem_minmax(0,1fr)]")}>
-      <div className="flex flex-col border-r lg:row-span-2 lg:min-h-0 lg:overflow-y-auto max-lg:order-3">
+      <div className="relative flex flex-col border-r lg:row-span-2 lg:min-h-0 lg:overflow-y-auto max-lg:order-3">
         <header className="border-b p-4">
           <Link href={`/dashboard?race=${event.id}`} className="text-sm font-semibold text-course underline-offset-4 hover:underline">Race overview</Link>
           <h1 className="mt-1 text-2xl leading-tight font-black tracking-tight">{event.title}</h1>
@@ -109,11 +109,11 @@ function Center({ course, initial, initialSeconds }: { course: Course; initial: 
         <RaceMap course={course} live={live} track={track} selected={runnerId} onSelect={pick} intercepts={intercepts?.options ?? NONE} scrub={scrub} focus={focus} />
       </div>
       {runner && (
-        <div className="border-l max-lg:order-2 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
+        <div className="relative border-l max-lg:order-2 lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:min-h-0 lg:overflow-y-auto">
           <RunnerPanel course={course} live={live} runner={runner} track={track} alert={alert} intercepts={intercepts} interceptError={interceptError?.message ?? null} onAlert={setAlertId} onClose={() => { setRunnerId(null); setAlertId(null); }} onChanged={refresh} />
         </div>
       )}
-      <div className="min-w-0 border-t max-lg:order-1 lg:col-start-2">
+      <div className="relative min-w-0 border-t max-lg:order-1 lg:col-start-2">
         <Scrubber course={course} live={live} selected={runnerId} onScrub={setScrub} onGo={(m) => go(courseAt(course.route.vertices, m))} />
       </div>
     </div>

@@ -118,7 +118,7 @@ function RaceMap({ course, live, track, selected, onSelect, intercepts, scrub, f
         <Button type="button" size="sm" variant="outline" onClick={() => map.current?.fitBounds(bounds, { padding: 50, pitch: flat ? 0 : 52, bearing: flat ? 0 : -18, duration: 1500 })}>Whole course</Button>
         <Button type="button" size="sm" variant="outline" aria-pressed={flat} onClick={() => { map.current?.easeTo({ pitch: flat ? 52 : 0, bearing: flat ? -18 : 0, duration: 800 }); setFlat(!flat); }}>{flat ? "Tilt" : "From above"}</Button>
       </div>
-      <dl className="absolute bottom-3 left-3 rounded-md bg-paper/92 px-3 py-2 text-xs max-sm:hidden">
+      <dl className="absolute top-15 left-3 rounded-md bg-paper/92 px-3 py-2 text-xs max-sm:hidden">
         <dt className="mb-1 font-bold">Steepness of the course</dt>
         {STEEPNESS.map((s) => <dd key={s.label} className="num flex items-center gap-2 leading-5"><span className="h-1.5 w-6 rounded-full" style={{ background: s.color }} aria-hidden />{s.label}</dd>)}
       </dl>

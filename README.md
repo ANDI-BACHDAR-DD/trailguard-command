@@ -8,7 +8,7 @@ The demo is a 100 km race on Mount Rinjani, Lombok, seven hours after the start:
 
 **Try this:** one runner, Dewi Anjarsari, has been in a dead zone for 28 minutes. Under "Bring Dewi back", open her beacon (a phone is best) and start the practice walk. Her first signal arrives in race control, and the missing kilometres are filled in along the trail with a confidence. Then switch on "No signal" or "85 m off the trail", or send an SOS.
 
-**Then the 3D command center:** one runner has not moved for 19 minutes near the summit. Open his alert, see which unit reaches him first and why, and send it. Move along the elevation profile to find any place on the mountain.
+**Then the 3D command center:** one runner, Priya Venkatesan, has not moved for 19 minutes on the way down from the crater lake. Open her alert, see which unit reaches her first and why, and send it. Move along the elevation profile to find any place on the mountain.
 
 **Status:** phase 3 of 4. Done: course compiler, access rules, GPX upload, race setup, GPS ingestion with dead-zone reconstruction, alerts, the runner's beacon, the 3D command center with rescue dispatch. Next: the live simulator and the public page.
 

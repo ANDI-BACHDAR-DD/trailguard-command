@@ -72,6 +72,8 @@ async function buildRace(tx: Tx, { ownerId, now, id, slug }: { ownerId: string; 
   const placed = {
     valley: 31_000,
     "crater descent": 23_600,
+    // Between two stations and below the rescue units, so that who gets there first is a real question.
+    "lake descent": 28_400,
     "summit ridge": profile.find((p) => p.ele_m >= 3400 && p.dist_m < summit.dist_m)!.dist_m,
   };
   const field = RUNNERS.map((r, index) => {
