@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { GET } from "@/app/api/live/[slug]/route";
 import { asPublic, asServer } from "@/lib/db/client";
@@ -45,6 +46,18 @@ describe("the public page", () => {
       expect(await failsWith(asPublic((tx) => tx.execute(sql`select 1 from ${sql.raw(`trailguard.${table}`)}`)))).toBe("42501");
     }
     expect(await failsWith(asPublic((tx) => tx.execute(sql`delete from trailguard.public_races`)))).toBe("42501");
+  });
+  test("every view can be read on a connection nobody used before", async () => {
+    // PostGIS remembers a projection for as long as a connection lives. One that seeded the race hides a missing right.
+    for (const view of ["races", "courses", "stations", "runners", "checkins"]) {
+      const fresh = postgres(process.env.DATABASE_URL!, { max: 1 });
+      try {
+        const rows = await fresh.begin(async (tx) => { await tx`set local role trailguard_public`; return tx.unsafe(`select * from trailguard.public_${view}`); });
+        expect(rows.length, view).toBeGreaterThan(0);
+      } finally {
+        await fresh.end();
+      }
+    }
   });
   test("the views hold no column that is not meant for everyone", async () => {
     const columns = await admin`select table_name || '.' || column_name as c from information_schema.columns where table_schema = 'trailguard' and table_name = 'public_runners' order by ordinal_position`;
