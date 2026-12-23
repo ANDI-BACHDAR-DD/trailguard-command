@@ -132,3 +132,17 @@ describe("aid station geofences", () => {
     expect(await at(await north(101))).toBeNull();
   });
 });
+
+describe("rounding", () => {
+  test("a runner at the one place where PostGIS puts the end of a piece at 1.0000000000000002 can still send a signal", async () => {
+    // Found on the live site: every signal after this distance failed, and with it the simulated race.
+    const last = 26_994.9683464153;
+    const { route } = await createRace((await signUp()).id);
+    const [at] = await admin`select extensions.st_y(p) as lat, extensions.st_x(p) as lng from trailguard.point_at(${route.id}, ${last + 45}) p`;
+    const points = [{ at: "2026-12-23T11:28:26Z", lat: at!.lat, lng: at!.lng }];
+    const [hit] = await admin`select distance_m from trailguard.match_track(${route.id}, ${JSON.stringify(points)}::text::jsonb, ${last}, '2026-12-23T11:26:36Z')`;
+    expect(hit!.distance_m).toBeCloseTo(last + 45, 0);
+    const [piece] = await admin`select distance_m from trailguard.locate_on_route(${route.id}, ${at!.lng}, ${at!.lat}, ${last - 100}, ${last})`;
+    expect(piece!.distance_m).toBeCloseTo(last, 3);
+  });
+});
