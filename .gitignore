@@ -10,3 +10,4 @@ next-env.d.ts
 .vercel
 .DS_Store
 AGENTS.md
+/public/maplibre

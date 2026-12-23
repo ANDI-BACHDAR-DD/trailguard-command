@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { deleteRunner, deleteStation, removeRace, stopKey, withdraw } from "../actions";
+import { deleteRunner, deleteStation, deleteUnit, removeRace, stopKey, withdraw } from "../actions";
 import { CourseProfile } from "@/components/course/course-profile";
 import { ActButton } from "@/components/setup/act-button";
 import { BeaconButton, GatewayButton } from "@/components/setup/key-buttons";
-import { RunnerForm, StationForm } from "@/components/setup/setup-forms";
+import { RunnerForm, StationForm, UnitForm } from "@/components/setup/setup-forms";
 import { requireMember } from "@/lib/auth";
-import { STATUS_LABEL } from "@/lib/race/labels";
+import { SAR_LABEL, STATUS_LABEL } from "@/lib/race/labels";
 import { loadSetup } from "@/lib/race/setup";
 import { formatClock, formatKm, formatMetres, formatTime, plural } from "@/lib/utils";
 
@@ -20,7 +20,7 @@ export default async function SetupPage({ params }: PageProps<"/dashboard/races/
   const { user } = await requireMember(`/dashboard/races/${id.data}`);
   const setup = await loadSetup(user.id, id.data);
   if (!setup) notFound();
-  const { event, route, stations, runners, keys } = setup;
+  const { event, route, stations, runners, keys, units } = setup;
   const editable = !user.isDemo;
   const start = new Intl.DateTimeFormat("en-GB", { timeZone: event.timeZone, dateStyle: "full", timeStyle: "short" }).format(event.startTime);
   const gateways = keys.filter((k) => k.runnerId === null);
@@ -75,6 +75,19 @@ export default async function SetupPage({ params }: PageProps<"/dashboard/races/
             )}
           </div>
           {editable && <div className="lg:pt-12"><RunnerForm raceId={event.id} /></div>}
+        </section>
+
+        <section aria-labelledby="units-title" className="grid gap-x-14 gap-y-8 lg:grid-cols-2">
+          <div>
+            <h2 id="units-title" className="text-2xl font-extrabold tracking-tight">{units.length ? "Rescue units" : "No rescue units yet"}</h2>
+            <p className="mt-2 max-w-[60ch] text-muted">The command center works out which of them reaches a runner in trouble first.</p>
+            {units.length > 0 && (
+              <ul className="mt-4 divide-y border-y">
+                {units.map((u) => <li key={u.id} className="flex items-center justify-between gap-4 py-3"><p><strong>{u.callsign}</strong> <span className="text-muted">{SAR_LABEL[u.type]} at km {formatKm(u.distance)}{u.status === "DISPATCHED" && ", on its way to an alert"}</span></p>{editable && <ActButton action={deleteUnit.bind(null, event.id, u.id)} aria-label={`Remove ${u.callsign}`}>Remove</ActButton>}</li>)}
+              </ul>
+            )}
+          </div>
+          {editable && <div className="lg:pt-12"><UnitForm raceId={event.id} /></div>}
         </section>
 
         {editable && (

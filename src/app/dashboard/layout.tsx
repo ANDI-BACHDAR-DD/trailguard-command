@@ -12,7 +12,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   return (
     <>
       <header className="border-b bg-paper">
-        <div className="mx-auto flex max-w-7xl items-center gap-4 px-5 py-3 sm:px-8">
+        <div className="mx-auto flex h-15 max-w-7xl items-center gap-4 px-5 sm:px-8">
           <Logo href="/dashboard" />
           <span className="ml-auto hidden text-sm text-muted sm:inline">{profile.fullName}</span>
           <form action={logout} className="max-sm:ml-auto"><SubmitButton pendingText="Logging out" variant="outline" size="sm">Log out</SubmitButton></form>

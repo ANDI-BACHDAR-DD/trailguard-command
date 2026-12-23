@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { saveRunners, saveStation } from "@/app/dashboard/races/actions";
-import { Field, FormMessage, Input, Textarea } from "@/components/ui/field";
+import { saveRunners, saveStation, saveUnit } from "@/app/dashboard/races/actions";
+import { Field, FormMessage, Input, Select, Textarea } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import type { FormState } from "@/lib/form";
 
@@ -53,6 +53,30 @@ export function RunnerForm({ raceId }: { raceId: string }) {
       <FormMessage>{state.error}</FormMessage>
       <FormMessage tone="success">{state.success}</FormMessage>
       <SubmitButton pendingText="Adding" variant="outline">Add runners</SubmitButton>
+    </form>
+  );
+}
+
+const NEW_UNIT = { callsign: "", type: "MEDIC", unitKm: "0" };
+export function UnitForm({ raceId }: { raceId: string }) {
+  const [state, action] = useActionState<FormState, FormData>(saveUnit.bind(null, raceId), {});
+  const [values, setValues] = useState(NEW_UNIT);
+  const [seen, setSeen] = useState(state);
+  if (seen !== state) {
+    setSeen(state);
+    if (state.success) setValues(NEW_UNIT);
+  }
+  const bind = (key: keyof typeof NEW_UNIT) => ({ value: values[key], onChange: (e: { target: { value: string } }) => setValues((v) => ({ ...v, [key]: e.target.value })) });
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field id="callsign" label="Call sign" error={state.fields?.callsign}>{(p) => <Input maxLength={30} autoComplete="off" {...bind("callsign")} {...p} />}</Field>
+        <Field id="type" label="Kind" error={state.fields?.type}>{(p) => <Select {...bind("type")} {...p}><option value="MEDIC">Medics</option><option value="SWEEPER">Sweepers</option><option value="EVAC_TEAM">Evacuation team</option></Select>}</Field>
+        <Field id="unitKm" label="Waiting at km" error={state.fields?.unitKm}>{(p) => <Input inputMode="decimal" autoComplete="off" {...bind("unitKm")} {...p} />}</Field>
+      </div>
+      <FormMessage>{state.error}</FormMessage>
+      <FormMessage tone="success">{state.success}</FormMessage>
+      <SubmitButton pendingText="Adding" variant="outline">Add unit</SubmitButton>
     </form>
   );
 }

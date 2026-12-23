@@ -82,7 +82,7 @@ describe("integrity", () => {
     const owner = (await signUp()).id;
     await seedExample({ ownerId: owner });
     const { event, unit } = await ids(owner);
-    await admin`update trailguard.incidents set status = 'DISPATCHED', assigned_sar_id = ${unit}, resolved_at = null where event_id = ${event}`;
+    await admin`update trailguard.incidents set status = 'DISPATCHED', dispatched_at = now(), arrival_eta = now(), assigned_sar_id = ${unit}, resolved_at = null where id = (select id from trailguard.incidents where event_id = ${event} limit 1)`;
     expect(await failsWith(admin`delete from trailguard.sar_units where id = ${unit}`)).toBe("23503");
     await admin`delete from trailguard.events where id = ${event}`;
     const [left] = await admin<{ n: number }[]>`select count(*)::int as n from trailguard.incidents where event_id = ${event}`;

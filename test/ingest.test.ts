@@ -240,7 +240,7 @@ describe("off course", () => {
   test("an alert someone was sent out for stays until a person closes it", async () => {
     const race = await setUp(5, { distance: 7000 });
     await race.send([await race.at(race.now, 7060, 85)]);
-    await admin`with u as (insert into trailguard.sar_units (event_id, callsign, unit_type, current_geom) values (${race.eventId}, 'SAR-1', 'MEDIC', trailguard.point_at(${race.route.id}, 1)) returning id) update trailguard.incidents set status = 'DISPATCHED', assigned_sar_id = u.id from u where runner_id = ${race.runnerId}`;
+    await admin`with u as (insert into trailguard.sar_units (event_id, callsign, unit_type, current_geom) values (${race.eventId}, 'SAR-1', 'MEDIC', trailguard.point_at(${race.route.id}, 1)) returning id) update trailguard.incidents set status = 'DISPATCHED', dispatched_at = now(), arrival_eta = now(), assigned_sar_id = u.id from u where runner_id = ${race.runnerId}`;
     await race.send([await race.at(race.now + 40_000, 7120)], race.now + 40_000);
     expect(await race.alerts()).toMatchObject([{ status: "DISPATCHED" }]);
   });

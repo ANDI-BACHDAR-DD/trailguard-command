@@ -66,6 +66,7 @@ async function Race({ races, event, route, stations, runners, units, alerts, gap
       <div className="mx-auto max-w-7xl px-5 pt-6 pb-6 sm:px-8">
         <nav aria-label="Races" className="mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-semibold">
           {races.length > 1 && <RaceSwitcher races={races} current={event.id} />}
+          <Button asChild size="sm"><Link href={`/dashboard/command/${event.id}`}>Open the 3D command center</Link></Button>
           <Link href={`/dashboard/races/${event.id}`} className="text-course underline-offset-4 hover:underline">Race setup</Link>
           <Link href="/dashboard/races/new" className="text-course underline-offset-4 hover:underline">New race from GPX</Link>
         </nav>

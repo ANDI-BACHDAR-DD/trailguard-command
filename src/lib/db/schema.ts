@@ -70,7 +70,7 @@ export const sarUnits = trailguard.table("sar_units", {
 export const incidents = trailguard.table("incidents", {
   id: id(), eventId: uuid("event_id").notNull(), runnerId: uuid("runner_id").notNull(), type: incidentType("type").notNull(), severity: severity("severity").notNull(),
   description: text("description").notNull(), assignedSarId: uuid("assigned_sar_id"), status: incidentStatus("status").notNull().default("OPEN"),
-  createdAt: at("created_at").notNull().defaultNow(), resolvedAt: at("resolved_at"), resolvedBy: uuid("resolved_by"),
+  createdAt: at("created_at").notNull().defaultNow(), resolvedAt: at("resolved_at"), resolvedBy: uuid("resolved_by"), dispatchedAt: at("dispatched_at"), arrivalEta: at("arrival_eta"),
 });
 
 export const signalGaps = trailguard.table("signal_gaps", {

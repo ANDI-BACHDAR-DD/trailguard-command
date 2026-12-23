@@ -26,13 +26,15 @@ type DemoRunner = {
   flatKmh: number; at?: "valley" | "crater descent" | "summit ridge"; retiresAt?: number;
   /** Out of contact for this long, right now. */
   silentMinutes?: number;
+  /** Sitting on the trail for this long, away from any station. The alert someone should answer first. */
+  stoppedMinutes?: number;
   /** A dead zone they have come out of, in minutes before now. */
   lost?: { from: number; to: number };
 };
 /** The runner who starts in a dead zone, and whose beacon the demo hands to visitors. */
 export const LOST_BIB = "100K-007";
 
-const runner = (n: number, name: string, gender: "M" | "F", nationality: string, blood: string, allergies: string | null, contact: string, flatKmh: number, extra: Pick<DemoRunner, "at" | "retiresAt" | "silentMinutes" | "lost"> = {}): DemoRunner =>
+const runner = (n: number, name: string, gender: "M" | "F", nationality: string, blood: string, allergies: string | null, contact: string, flatKmh: number, extra: Pick<DemoRunner, "at" | "retiresAt" | "silentMinutes" | "stoppedMinutes" | "lost"> = {}): DemoRunner =>
   ({ bib: `100K-${String(n).padStart(3, "0")}`, name, gender, nationality, blood, allergies, contact, flatKmh, ...extra });
 
 /** Everyone here is invented, medical details included. */
@@ -55,7 +57,7 @@ export const RUNNERS: readonly DemoRunner[] = [
   runner(16, "Yoga Pramudya", "M", "IDN", "B-", null, "Ratih Pramudya", 6.7),
   runner(17, "Claire Beaumanoir", "F", "FRA", "A+", "Bee stings", "Luc Beaumanoir", 6.6),
   runner(18, "Ignatius Lumentut", "M", "IDN", "O+", null, "Grace Lumentut", 6.2),
-  runner(19, "Somchai Rattanakul", "M", "THA", "B+", null, "Malee Rattanakul", 6.0),
+  runner(19, "Somchai Rattanakul", "M", "THA", "B+", null, "Malee Rattanakul", 6.0, { stoppedMinutes: 19 }),
   runner(20, "Wulan Kartikasari", "F", "IDN", "AB+", null, "Dimas Kartika", 5.8),
   runner(21, "Tobias Lindqvist", "M", "SWE", "A-", "Aspirin", "Karin Lindqvist", 4.4, { at: "summit ridge" }),
   runner(22, "Fitri Handayani", "F", "IDN", "O+", null, "Budi Handayani", 5.4),

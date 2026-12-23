@@ -123,3 +123,7 @@ Module E: 25-Runner Mountain Race & Chaos Simulator (Recruiter Showcase)
 - A runner's `last_seen_at` must always have a real point at the same moment in `telemetry_points`. Reconstruction starts from that point.
 - The beacon's logic is `src/lib/beacon/engine.ts`, tested against the real endpoints in `test/beacon.test.ts`. The page only draws its state. Everything is stored on the phone before it is sent, an SOS included.
 - Redis and QStash are optional and shared with other apps: every key starts with `trailguard:`. After changing a schedule, raise the version in `SCHEDULES_KEY`.
+- Command center (phase 3): `src/lib/race/command.ts` reads, `src/lib/race/rescue.ts` dispatches, `src/components/command` draws. `loadLive` must stay free of medical columns; `loadMedical` is the only query that has them.
+- Rescue routes come from `src/lib/geo/network.ts`, where the two passes of an out-and-back course are joined. Never compare units by course distance.
+- `sar_units.status` is written only by the trigger `follow_dispatch()` in `0005_dispatch.sql`. Change the incident, and the unit follows.
+- MapLibre loads its worker by address: `scripts/copy-map-worker.mjs` copies it to `public/maplibre` before dev and build. Map code may only be imported through `dynamic(..., { ssr: false })`; `map-style.ts` and `marks.ts` are safe anywhere.

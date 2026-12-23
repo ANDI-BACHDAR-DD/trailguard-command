@@ -11,7 +11,8 @@ import { errorFields, fieldErrors, type FormState } from "@/lib/form";
 import { GpxError, longestStep, MAX_GPX_BYTES, parseGpx } from "@/lib/geo/gpx";
 import { rateLimit } from "@/lib/rate-limit";
 import { readRoster } from "@/lib/race/roster";
-import { addRunners, addStation, createRace, deleteRace, issueBeacon, issueGateway, removeRunner, removeStation, resolveIncident, revokeKey, withdrawRunner } from "@/lib/race/setup";
+import { addRunners, addStation, addUnit, createRace, deleteRace, issueBeacon, issueGateway, removeRunner, removeStation, removeUnit, resolveIncident, revokeKey, withdrawRunner } from "@/lib/race/setup";
+import { dispatch, recall } from "@/lib/race/rescue";
 import { fromLocal } from "@/lib/time-zone";
 
 /** Everyone shares the demo account, so what one visitor typed there would greet the next. Trying things out needs no writing. */
@@ -94,6 +95,18 @@ export async function saveRunners(event: string, _: FormState, form: FormData): 
 export const deleteRunner = async (event: string, runnerId: string) => change("runner.remove", async (user) => { ownAccount(user); await removeRunner(user.id, id.parse(event), id.parse(runnerId)); });
 export const withdraw = async (runnerId: string) => change("runner.withdraw", async (user) => { ownAccount(user); await withdrawRunner(user.id, id.parse(runnerId)); });
 export const closeAlert = async (incidentId: string) => change("alert.close", async (user) => { await resolveIncident(user.id, id.parse(incidentId)); });
+/** Open to the demo account too: it is what the demo is for, and the shared race is rebuilt regularly. */
+export const sendUnit = async (incidentId: string, unitId: string) => change("alert.dispatch", async (user) => { const { callsign } = await dispatch(user.id, id.parse(incidentId), id.parse(unitId)); return `${callsign} is on its way.`; });
+export const callBack = async (incidentId: string) => change("alert.recall", async (user) => { await recall(user.id, id.parse(incidentId)); });
+
+const unit = z.object({ callsign: text("a call sign", 30), type: z.enum(["MEDIC", "SWEEPER", "EVAC_TEAM"], "Choose what kind of unit this is."), unitKm: number("the distance in km", 0, 1000) });
+export async function saveUnit(event: string, _: FormState, form: FormData): Promise<FormState> {
+  const parsed = unit.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { fields: fieldErrors(parsed.error) };
+  const { callsign, type, unitKm } = parsed.data;
+  return change("unit.add", async (user) => { ownAccount(user); await addUnit(user.id, id.parse(event), { callsign, type, distance: unitKm * 1000 }); return `${callsign} was added.`; });
+}
+export const deleteUnit = async (event: string, unitId: string) => change("unit.remove", async (user) => { ownAccount(user); await removeUnit(user.id, id.parse(event), id.parse(unitId)); });
 export const stopKey = async (keyId: string) => change("key.revoke", async (user) => { ownAccount(user); await revokeKey(user.id, id.parse(keyId)); });
 
 export async function removeRace(event: string): Promise<FormState> {

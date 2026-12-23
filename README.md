@@ -8,7 +8,9 @@ The demo is a 100 km race on Mount Rinjani, Lombok, seven hours after the start:
 
 **Try this:** one runner, Dewi Anjarsari, has been in a dead zone for 28 minutes. Under "Bring Dewi back", open her beacon (a phone is best) and start the practice walk. Her first signal arrives in race control, and the missing kilometres are filled in along the trail with a confidence. Then switch on "No signal" or "85 m off the trail", or send an SOS.
 
-**Status:** phase 2 of 4. Done: course compiler, spatial functions, access rules, demo race, GPX upload, race setup, GPS ingestion with dead-zone reconstruction, hypothermia and off-course alerts, the runner's beacon. Next: the 3D map with rescue dispatch, then the live simulator and the public page.
+**Then the 3D command center:** one runner has not moved for 19 minutes near the summit. Open his alert, see which unit reaches him first and why, and send it. Move along the elevation profile to find any place on the mountain.
+
+**Status:** phase 3 of 4. Done: course compiler, access rules, GPX upload, race setup, GPS ingestion with dead-zone reconstruction, alerts, the runner's beacon, the 3D command center with rescue dispatch. Next: the live simulator and the public page.
 
 ## How a position becomes a distance
 
@@ -76,6 +78,22 @@ Up to 500 packets a request. A bad packet is listed under `rejected` and does no
 
 An alert that a rescue unit was sent to never closes by itself. After a person closes one, the same alert stays quiet for 30 minutes, except an SOS. A race official should treat all of these as a prompt to look, not as a diagnosis.
 
+## The command center
+
+`/dashboard/command/<race>` is a relief map in 3D, an elevation profile, and the alerts that need an answer.
+
+- **The map** is drawn in the browser with MapLibre from open data, without a key: heights from the Terrarium tiles on AWS, contours computed from them, water, paths and names from OpenFreeMap. The course is coloured by steepness. If the names or the water do not load, the course and everyone on it still do. Without WebGL the rest of the page works.
+- **The profile** and the map point at the same place: move along one and a ring moves on the other.
+- **The medical card** is read by its own query, one runner at a time, and only when someone opens it. It opens by itself for an SOS or a hypothermia risk.
+
+### Who gets there first
+
+Distance on the map is a poor guide on a mountain, and distance along the course is one too: on an out-and-back course a sweeper at km 16.8 stands 400 m from a runner at km 19.7. So the course is treated as a network of trails. Wherever two passes run within 15 m of each other, side by side and in height, they are joined. Dijkstra finds the quickest way in walking time, either direction, with Tobler's slope on every piece, so up and down cost what they cost.
+
+Flat-ground speeds are 6.5 km/h for medics, 5.5 for sweepers and 4.5 for an evacuation team, and 1.5 km/h off the trail. They are assumptions, chosen to be cautious. The two units that arrive first are offered. The time is worked out again on the server when one is sent.
+
+A unit can be on its way to one alert only: a unique index decides, not the page, when two people press at the same moment. A trigger sets a unit free when its alert is closed, the unit is called back, or the runner is deleted, whichever code does it.
+
 ## The maths
 
 - Reconstruction (ATGI): both ends of the gap are matched to the course. The time in between is shared out by effort, `Σ length / factor(slope)`, so the runner is slower uphill. A point a minute, at most 120.
@@ -130,9 +148,12 @@ For a Supabase project: run the files in `supabase/migrations` in order, set a p
 - **Packets are processed before the answer**, not buffered in Redis. The phone deletes its copy on that answer, so the answer has to mean "stored and judged".
 - **Ingestion needs a key.** The spec names none, but without one anybody could move a runner.
 - **"Not moving" is a distance, not a speed.** GPS noise alone looks like 1 km/h.
+- **The base map is our own style, not OpenTopoMap.** OpenTopoMap is run by volunteers who ask apps not to lean on it, and a printed map draped over terrain blurs. Tilezen heights and OpenFreeMap are meant for this.
+- **The command center asks every five seconds** instead of using Supabase Realtime. Realtime would need the browser to read the tables, and the browser has no rights to any. A race of 25 is about 3 kB a time.
+- **Rescue routes follow the course only.** Other paths are drawn on the map but not known to be passable.
 - **The practice walk exists only in the example race**, so a real race never holds invented positions.
 - **The summit ridge is 3,640 m, not 3,726 m.** The course turns where the mapped trail data does, a little short of the peak.
 
 ## Data
 
-Trail geometry © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL, routed with Valhalla and simplified to 3 m. Elevation from SRTM, sampled every 150 m. Weather by [Open-Meteo](https://open-meteo.com/), CC BY 4.0. The course is a demonstration, not an official race and not a guide for hiking. The runners, their medical details and their contacts are invented; the phone numbers come from the range Ofcom reserves for fiction.
+Trail geometry © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL, routed with Valhalla and simplified to 3 m. Elevation from SRTM, sampled every 150 m. Map: heights from [Tilezen](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) on AWS, everything else from [OpenFreeMap](https://openfreemap.org) and OpenStreetMap. Weather by [Open-Meteo](https://open-meteo.com/), CC BY 4.0. The course is a demonstration, not an official race and not a guide for hiking. The runners, their medical details and their contacts are invented; the phone numbers come from the range Ofcom reserves for fiction.

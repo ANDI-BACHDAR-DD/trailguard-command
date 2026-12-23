@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
 import { asUser, type Tx } from "../db/client";
-import { aidStations, events, incidents, ingestKeys, raceRoutes, runners } from "../db/schema";
+import { aidStations, events, incidents, ingestKeys, raceRoutes, runners, sarUnits } from "../db/schema";
 import { AppError } from "../errors";
 import { lineStringZ, type LngLatEle } from "../geo/sql";
 import { issueKey } from "../telemetry/keys";
@@ -21,7 +21,8 @@ export async function loadSetup(userId: string, eventId: string) {
     const stations = await tx.select().from(aidStations).where(eq(aidStations.eventId, eventId)).orderBy(asc(aidStations.sequenceOrder));
     const field = await tx.select({ id: runners.id, bib: runners.bibNumber, name: runners.fullName, status: runners.status, seen: runners.lastSeenAt, blood: runners.bloodType, contact: runners.emergencyContactName }).from(runners).where(eq(runners.eventId, eventId)).orderBy(asc(runners.bibNumber));
     const keys = await tx.select({ id: ingestKeys.id, runnerId: ingestKeys.runnerId, prefix: ingestKeys.keyPrefix, lastUsedAt: ingestKeys.lastUsedAt, createdAt: ingestKeys.createdAt }).from(ingestKeys).where(and(eq(ingestKeys.eventId, eventId), isNull(ingestKeys.revokedAt))).orderBy(desc(ingestKeys.createdAt));
-    return { event, route, stations, runners: field, keys };
+    const units = await tx.select({ id: sarUnits.id, callsign: sarUnits.callsign, type: sarUnits.unitType, status: sarUnits.status, distance: sarUnits.currentDistanceM }).from(sarUnits).where(eq(sarUnits.eventId, eventId)).orderBy(asc(sarUnits.callsign));
+    return { event, route, stations, runners: field, keys, units };
   });
 }
 export type Setup = NonNullable<Awaited<ReturnType<typeof loadSetup>>>;
@@ -121,6 +122,29 @@ export async function resolveIncident(userId: string, incidentId: string) {
         case when exists (select from trailguard.checkpoint_logs l join trailguard.aid_stations s on s.id = l.aid_station_id where l.runner_id = r.id and s.kind = 'FINISH') then 'FINISHED'
              when exists (select from trailguard.checkpoint_logs l where l.runner_id = r.id and l.out_time is null) then 'AT_AID_STATION' else 'RACING' end)::trailguard.runner_status
       where r.id = ${closed.runnerId} and r.status::text = ${closed.type}`);
+  });
+}
+
+const MAX_UNITS = 30;
+export async function addUnit(userId: string, eventId: string, input: { callsign: string; type: (typeof sarUnits.$inferSelect)["unitType"]; distance: number }) {
+  await asUser(userId, async (tx) => {
+    const [route] = await tx.select({ id: raceRoutes.id, total: raceRoutes.totalDistanceM }).from(raceRoutes).where(eq(raceRoutes.eventId, eventId));
+    if (!route) throw gone("race");
+    if (input.distance > route.total) throw new AppError(422, "PAST_THE_END", "Invalid.", { fields: { unitKm: `The course is ${(route.total / 1000).toFixed(1)} km long.` } });
+    const units = await tx.select({ callsign: sarUnits.callsign }).from(sarUnits).where(eq(sarUnits.eventId, eventId));
+    if (units.length >= MAX_UNITS) throw new AppError(409, "TOO_MANY_UNITS", `A race can have at most ${MAX_UNITS} rescue units.`);
+    if (units.some((u) => u.callsign.toLowerCase() === input.callsign.toLowerCase())) throw new AppError(422, "TAKEN", "Invalid.", { fields: { callsign: "Another unit has this call sign." } });
+    await tx.execute(sql`insert into trailguard.sar_units (event_id, callsign, unit_type, current_distance_m, current_geom) values (${eventId}, ${input.callsign}, ${input.type}, ${input.distance}, trailguard.point_at(${route.id}, ${input.distance}))`);
+  });
+}
+
+export async function removeUnit(userId: string, eventId: string, unitId: string) {
+  await asUser(userId, async (tx) => {
+    // The record of who handled an alert has to stay readable after the race.
+    const [used] = await tx.select({ n: count() }).from(incidents).where(eq(incidents.assignedSarId, unitId));
+    if (used!.n) throw new AppError(409, "UNIT_USED", "This unit has been sent to an alert, so it stays in the record of this race.");
+    const removed = await tx.delete(sarUnits).where(and(eq(sarUnits.id, unitId), eq(sarUnits.eventId, eventId))).returning({ id: sarUnits.id });
+    if (!removed.length) throw gone("unit");
   });
 }
 

@@ -78,9 +78,12 @@ async function buildRace(tx: Tx, { ownerId, now, id, slug }: { ownerId: string; 
     const stops: Stop[] = STATIONS.map((s, i) => ({ sequence: i + 1, distance: s.distance, dwellSeconds: Math.round(s.dwellMinutes * MINUTE * random.between(0.7, 1.6)) }));
     // Beacons do not ping in step, so each runner's last signal is a little older than now.
     const pinged = elapsed - (r.silentMinutes ? r.silentMinutes * MINUTE : random.between(5, 100));
-    const base = { profile, stops, until: pinged };
+    const stopped = (r.stoppedMinutes ?? 0) * MINUTE;
+    const base = { profile, stops, until: pinged - stopped };
     const flatKmh = r.at ? flatSpeedFor(placed[r.at], base) : r.flatKmh;
     const race = simulateRunner({ ...base, flatKmh, retiresAt: r.retiresAt, fixEvery: PING_SECONDS, fixesFrom: elapsed - TRACK_HOURS * HOUR });
+    // Someone who sits down keeps sending the same place.
+    for (let at = pinged - stopped; at < pinged; at += PING_SECONDS) race.fixes.push({ at, distance: race.distance, speedKmh: 0 });
     const withdrew = r.retiresAt !== undefined && race.resting;
     const lastSeen = withdrew ? race.visits.at(-1)!.inAt + 55 * MINUTE : pinged;
     const next = stations.find((s) => s.distance > race.distance + 1);
@@ -90,28 +93,30 @@ async function buildRace(tx: Tx, { ownerId, now, id, slug }: { ownerId: string; 
       ...r, index, race, next, cutoff, withdrew, lastSeen,
       row: {
         bib: r.bib, name: r.name, gender: r.gender, nationality: r.nationality, blood: r.blood, allergies: r.allergies, contact: r.contact, phone: contactPhone(index),
-        status: withdrew ? "DNF" : race.finishedAt !== null ? "FINISHED" : race.resting ? "AT_AID_STATION" : "RACING",
+        status: withdrew ? "DNF" : stopped ? "STATIONARY_DANGER" : race.finishedAt !== null ? "FINISHED" : race.resting ? "AT_AID_STATION" : "RACING",
         distance: race.distance, elevation: Math.round(elevationAt(profile, race.distance)),
-        gap: race.resting || race.finishedAt !== null ? null : gradeAdjustedPace(speedAt(profile, race.distance, flatKmh, pinged), grade),
+        gap: race.resting || stopped || race.finishedAt !== null ? null : gradeAdjustedPace(speedAt(profile, race.distance, flatKmh, pinged), grade),
         cot: cutoff?.status ?? "ON_TRACK", eta: cutoff && time(cutoff.etaSeconds).toISOString(), flat: flatKmh, battery: Math.round(random.between(38, 91)),
         heart: withdrew ? null : Math.round(race.resting ? random.between(92, 112) : random.between(128, 168)), seen: time(lastSeen).toISOString(),
+        stay: stopped ? time(pinged - stopped).toISOString() : null,
       },
     };
   });
 
   const inserted = await tx.execute<{ id: string; bib: string }>(sql`
     insert into trailguard.runners (event_id, bib_number, full_name, gender, nationality, blood_type, allergies, emergency_contact_name, emergency_contact_phone, status,
-      distance_along_route_m, current_elevation_m, gap_pace_min_per_km, projected_next_cot_status, next_station_eta, flat_kmh, battery_pct, heart_rate, last_seen_at, last_position_geom)
+      distance_along_route_m, current_elevation_m, gap_pace_min_per_km, projected_next_cot_status, next_station_eta, flat_kmh, battery_pct, heart_rate, last_seen_at, last_position_geom, stay_since, stay_lat, stay_lng)
     select ${id}, r.bib, r.name, r.gender, r.nationality, r.blood, r.allergies, r.contact, r.phone, r.status,
-      r.distance, r.elevation, r.gap, r.cot, r.eta, r.flat, r.battery, r.heart, r.seen, trailguard.point_at(${route!.id}, r.distance)
+      r.distance, r.elevation, r.gap, r.cot, r.eta, r.flat, r.battery, r.heart, r.seen, p.at, r.stay, case when r.stay is not null then extensions.st_y(p.at) end, case when r.stay is not null then extensions.st_x(p.at) end
     from jsonb_to_recordset(${JSON.stringify(field.map((f) => f.row))}::jsonb) as r (bib text, name text, gender text, nationality text, blood text, allergies text, contact text, phone text,
-      status trailguard.runner_status, distance float8, elevation int, gap float8, cot trailguard.cot_status, eta timestamptz, flat float8, battery int, heart int, seen timestamptz)
+      status trailguard.runner_status, distance float8, elevation int, gap float8, cot trailguard.cot_status, eta timestamptz, flat float8, battery int, heart int, seen timestamptz, stay timestamptz),
+      lateral (select trailguard.point_at(${route!.id}, r.distance) as at offset 0) p
     returning id, bib_number as bib`);
   const runnerId = new Map(inserted.map((r) => [r.bib, r.id]));
 
   // The last two hours of GPS. Real receivers wander a few metres among trees, so these do too.
   // The signal behind each runner's row is a point like any other: the next one is measured from it.
-  const latest = (f: (typeof field)[number]) => ({ at: f.lastSeen, distance: f.race.distance, speedKmh: f.race.resting || f.race.finishedAt !== null ? 0 : speedAt(profile, f.race.distance, f.row.flat, f.lastSeen) });
+  const latest = (f: (typeof field)[number]) => ({ at: f.lastSeen, distance: f.race.distance, speedKmh: f.race.resting || f.stoppedMinutes || f.race.finishedAt !== null ? 0 : speedAt(profile, f.race.distance, f.row.flat, f.lastSeen) });
   const points = field.flatMap((f) => [...f.race.fixes, latest(f)].filter((fix, i, all) => (i === all.length - 1 || fix.at < f.lastSeen) && !(f.lost && fix.at > elapsed - f.lost.from * MINUTE && fix.at < elapsed - f.lost.to * MINUTE)).map((fix) => ({
     runner: runnerId.get(f.bib), at: time(fix.at).toISOString(), distance: fix.distance, speed: fix.speedKmh, drift: random.between(0, 8), bearing: random.between(0, 2 * Math.PI),
   })));
@@ -149,6 +154,8 @@ async function buildRace(tx: Tx, { ownerId, now, id, slug }: { ownerId: string; 
       return { runner: runnerId.get(f.bib), type: "HYPOTHERMIA_RISK", severity: "HIGH", unit: "SAR-ALPHA-1", distance: f.race.distance, at: time(arrived + 4 * MINUTE), resolved: time(arrived + 55 * MINUTE),
         description: "Arrived shivering, pace down 52% over the last climb. Warmed by the medic team at Plawangan Sembalun and withdrew from the race." };
     }),
+    ...field.filter((f) => f.stoppedMinutes).map((f) => ({ runner: runnerId.get(f.bib), type: "STATIONARY_DANGER", severity: "HIGH", unit: null, distance: f.race.distance, at: time(elapsed - 3 * MINUTE), resolved: null,
+      description: `Has not moved for ${f.stoppedMinutes} min at ${f.row.elevation.toLocaleString("en-US")} m.` })),
     ...field.filter((f) => f.cutoff?.status === "MISSED" && f.next).map((f) => {
       const late = Math.ceil((f.cutoff!.etaSeconds - f.next!.cutoff) / MINUTE);
       return { runner: runnerId.get(f.bib), type: "PROJECTED_COT_MISS", severity: "MEDIUM", unit: null, distance: f.race.distance, at: time(elapsed - 12 * MINUTE), resolved: null,
