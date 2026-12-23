@@ -2,6 +2,8 @@
 
 Race control for mountain ultras. TrailGuard matches GPS positions to the course in PostGIS, so it knows how far along the trail each runner is, and projects who will reach the next aid station before it closes.
 
+**Live:** https://trailguard-command.vercel.app. Press "Open the live demo", no account needed.
+
 The demo is a 100 km race on Mount Rinjani, Lombok, seven hours after the start: real trail geometry, 6 aid stations with cut-offs, 3 rescue units and 25 invented runners.
 
 **Status:** phase 1 of 4. Done: course compiler, spatial functions, access rules, demo race, race overview. Next: GPS ingestion with dead-zone reconstruction, then the 3D map with rescue dispatch, then the live simulator and the public page.
@@ -54,7 +56,7 @@ npm run dev     # needs .env.local, see .env.example
 
 Tests connect to `postgres://postgres:postgres@localhost:5432/trailguard_test`. Set `TEST_DATABASE_URL` to use another server; its database name must contain "test".
 
-For a Supabase project: run the files in `supabase/migrations` in order, set a password for the role `trailguard_app`, create the demo login with `supabase/demo.sql`, and fill in `.env.local`.
+For a Supabase project: run the files in `supabase/migrations` in order, set a password for the role `trailguard_app`, create the demo login with `supabase/demo.sql`, and fill in `.env.local`. The pooler's host differs per project (`aws-0-…` or `aws-1-…`): copy it from **Connect** in the Supabase dashboard. `/api/health` says whether the app reaches its database.
 
 | Variable | |
 |---|---|
