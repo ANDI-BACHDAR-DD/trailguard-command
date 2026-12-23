@@ -1,0 +1,39 @@
+@import "tailwindcss";
+@import "@fontsource-variable/overpass/wght.css";
+
+@theme {
+  /* Overpass descends from the lettering on road and trail signs. */
+  --font-sans: "Overpass Variable", system-ui, sans-serif;
+  --color-ink: #16241f;
+  --color-muted: #4b5d55;
+  --color-line: #c7d2cc;
+  --color-ground: #f0f4f2;
+  --color-paper: #ffffff;
+  /* The purple that orienteering maps print the course in, on top of everything the land itself needs. */
+  --color-course: #8e1f7b;
+  --color-course-dark: #6d155e;
+  --color-course-soft: #f5e6f2;
+  --color-action: var(--color-course);
+  --color-action-dark: var(--color-course-dark);
+  --color-action-soft: var(--color-course-soft);
+  --color-contour: #9a6a3c;
+  --color-ok: #14693f;
+  --color-warn: #a84e00;
+  --color-danger: #b52a17;
+  --color-danger-soft: #fbe9e6;
+}
+
+@layer base {
+  * { border-color: var(--color-line); }
+  html { color-scheme: only light; }
+  body { background: var(--color-ground); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; }
+  p, li, dd { text-wrap: pretty; }
+  time, table, .num { font-variant-numeric: tabular-nums; }
+  button:not(:disabled), summary, select { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-action); outline-offset: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
+}
