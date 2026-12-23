@@ -6,6 +6,7 @@ import { DEMO_EVENT_ID, RUNNERS } from "@/lib/demo/data";
 import { previewRace } from "@/lib/demo/preview";
 import { seedDemo, seedExample } from "@/lib/demo/seed";
 import { loadOverview, type Overview } from "@/lib/race/overview";
+import { silentMinutes } from "@/lib/race/silence";
 import { admin, signUp } from "./support/fixtures";
 
 let owner: string;
@@ -62,6 +63,16 @@ describe("the Rinjani demo race", () => {
     expect(t!.far).toBeLessThan(9);
     expect(t!.first.getTime()).toBeGreaterThanOrEqual(now.getTime() - 2 * 3_600_000);
     expect(t!.last.getTime()).toBeLessThanOrEqual(now.getTime());
+  });
+  test("everyone's last signal is also their last stored point, so the next one is measured from it", async () => {
+    const rows = await admin<{ bib: string; same: boolean }[]>`select r.bib_number as bib, r.last_seen_at = max(t.recorded_at) and abs(r.distance_along_route_m - (array_agg(t.distance_m order by t.recorded_at desc))[1]) < 1 as same
+      from trailguard.runners r join trailguard.telemetry_points t on t.runner_id = r.id where r.event_id = ${DEMO_EVENT_ID} group by r.id`;
+    expect(rows).toHaveLength(25);
+    expect(rows.filter((r) => !r.same)).toEqual([]);
+  });
+  test("one runner is in a dead zone, and two have been brought back from one", () => {
+    expect([...silentMinutes(race.runners)].map(([id]) => race.runners.find((r) => r.id === id)!.bib)).toEqual(["100K-007"]);
+    expect(race.gaps.map((g) => g.bib).sort()).toEqual(["100K-004", "100K-009"]);
   });
   test("every projected miss has one open alert, and the runner who withdrew has a closed one", () => {
     const missed = race.runners.filter((r) => r.cutoff === "MISSED").map((r) => r.bib).sort();

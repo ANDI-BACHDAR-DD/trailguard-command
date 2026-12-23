@@ -117,3 +117,9 @@ Module E: 25-Runner Mountain Race & Chaos Simulator (Recruiter Showcase)
 - Geometry never travels through Drizzle. SQL helpers are in `src/lib/geo/sql.ts`; pure maths without a database is in `src/lib/geo` and `src/lib/race`.
 - `src/lib/race/overview.ts` must not select medical columns. The medical card (phase 3) gets its own query.
 - The demo race is simulated, not typed in: change `src/lib/demo/data.ts`, not positions. Runners 007, 014 and 021 are placed where the phase 4 simulator needs them.
+- Signals (phase 2) all go through `ingest()` in `src/lib/telemetry/ingest.ts`: match, reconstruct, judge, save, in one transaction per runner with the row locked. The phase 4 simulator must use it too. Rules live in `src/lib/risk` and `src/lib/telemetry/journey.ts`, without a database.
+- Alerts are changed only by `syncIncidents()` (machine) and `resolveIncident()` / `withdrawRunner()` (person). A null in `syncIncidents` means "the cause is gone"; leaving a type out means "do not touch".
+- As a signed-in member, insert with raw SQL and named columns: Drizzle's `insert().values()` lists every column, and members have rights to only some.
+- A runner's `last_seen_at` must always have a real point at the same moment in `telemetry_points`. Reconstruction starts from that point.
+- The beacon's logic is `src/lib/beacon/engine.ts`, tested against the real endpoints in `test/beacon.test.ts`. The page only draws its state. Everything is stored on the phone before it is sent, an SOS included.
+- Redis and QStash are optional and shared with other apps: every key starts with `trailguard:`. After changing a schedule, raise the version in `SCHEDULES_KEY`.

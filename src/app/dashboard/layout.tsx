@@ -1,11 +1,14 @@
+import { after } from "next/server";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/logo";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { requireMember } from "@/lib/auth";
+import { ensureSchedules } from "@/lib/qstash";
 import { logout } from "../auth/actions";
 
 export default async function DashboardLayout({ children }: { children: ReactNode }) {
   const { profile } = await requireMember();
+  after(ensureSchedules);
   return (
     <>
       <header className="border-b bg-paper">

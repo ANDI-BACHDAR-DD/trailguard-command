@@ -10,6 +10,14 @@ const schema = z.object({
   APP_URL: optional,
   // Password of demo@trailguard.dev, the shared account behind the demo button.
   DEMO_PASSWORD: optional,
+  // Rate limits and the weather cache. Without them, PostgreSQL counts requests and each server keeps its own weather.
+  UPSTASH_REDIS_REST_URL: optional,
+  UPSTASH_REDIS_REST_TOKEN: optional,
+  // Runs the sweep every ten minutes. Without it, a station that closes on a runner without signal raises no alert.
+  QSTASH_TOKEN: optional,
+  QSTASH_URL: optional,
+  QSTASH_CURRENT_SIGNING_KEY: optional,
+  QSTASH_NEXT_SIGNING_KEY: optional,
 });
 
 export type Env = z.infer<typeof schema>;

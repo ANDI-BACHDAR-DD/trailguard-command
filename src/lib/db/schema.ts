@@ -1,4 +1,4 @@
-import { boolean, doublePrecision, integer, jsonb, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, integer, jsonb, pgSchema, real, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import type { Profile } from "../geo/course";
 
 // Mirrors supabase/migrations, which is the source of truth. Geometry columns are left out on purpose: they are only
@@ -25,6 +25,7 @@ export const profiles = trailguard.table("profiles", {
 export const events = trailguard.table("events", {
   id: id(), organizerId: uuid("organizer_id").notNull(), title: text("title").notNull(), slug: text("slug").notNull(), location: text("location").notNull(),
   timeZone: text("time_zone").notNull().default("UTC"), startTime: at("start_time").notNull(), status: eventStatus("status").notNull().default("UPCOMING"),
+  isDemo: boolean("is_demo").notNull().default(false),
   createdAt: at("created_at").notNull().defaultNow(),
 });
 
@@ -47,12 +48,13 @@ export const runners = trailguard.table("runners", {
   status: runnerStatus("status").notNull().default("RACING"), distanceAlongRouteM: doublePrecision("distance_along_route_m").notNull().default(0),
   currentElevationM: integer("current_elevation_m").notNull().default(0), gapPaceMinPerKm: doublePrecision("gap_pace_min_per_km"),
   projectedNextCotStatus: cotStatus("projected_next_cot_status").notNull().default("ON_TRACK"), batteryPct: integer("battery_pct").notNull().default(100),
-  heartRate: integer("heart_rate"), lastSeenAt: at("last_seen_at"),
+  heartRate: integer("heart_rate"), lastSeenAt: at("last_seen_at"), flatKmh: doublePrecision("flat_kmh"), nextStationEta: at("next_station_eta"),
+  stayLat: doublePrecision("stay_lat"), stayLng: doublePrecision("stay_lng"), staySince: at("stay_since"),
 });
 
 export const telemetryPoints = trailguard.table("telemetry_points", {
   id: id(), runnerId: uuid("runner_id").notNull(), eventId: uuid("event_id").notNull(), speedKmh: doublePrecision("speed_kmh"),
-  isInterpolated: boolean("is_interpolated").notNull().default(false), recordedAt: at("recorded_at").notNull(),
+  isInterpolated: boolean("is_interpolated").notNull().default(false), recordedAt: at("recorded_at").notNull(), distanceM: doublePrecision("distance_m"), offsetM: doublePrecision("offset_m"),
 });
 
 export const checkpointLogs = trailguard.table("checkpoint_logs", {
@@ -68,5 +70,15 @@ export const sarUnits = trailguard.table("sar_units", {
 export const incidents = trailguard.table("incidents", {
   id: id(), eventId: uuid("event_id").notNull(), runnerId: uuid("runner_id").notNull(), type: incidentType("type").notNull(), severity: severity("severity").notNull(),
   description: text("description").notNull(), assignedSarId: uuid("assigned_sar_id"), status: incidentStatus("status").notNull().default("OPEN"),
-  createdAt: at("created_at").notNull().defaultNow(), resolvedAt: at("resolved_at"),
+  createdAt: at("created_at").notNull().defaultNow(), resolvedAt: at("resolved_at"), resolvedBy: uuid("resolved_by"),
+});
+
+export const signalGaps = trailguard.table("signal_gaps", {
+  id: id(), eventId: uuid("event_id").notNull(), runnerId: uuid("runner_id").notNull(), startedAt: at("started_at").notNull(), endedAt: at("ended_at").notNull(),
+  fromM: doublePrecision("from_m").notNull(), toM: doublePrecision("to_m").notNull(), gainM: integer("gain_m").notNull(), confidence: real("confidence").notNull(), createdAt: at("created_at").notNull().defaultNow(),
+});
+
+export const ingestKeys = trailguard.table("ingest_keys", {
+  id: id(), eventId: uuid("event_id").notNull(), runnerId: uuid("runner_id"), keyPrefix: text("key_prefix").notNull(), keyHash: text("key_hash").notNull(),
+  lastUsedAt: at("last_used_at"), revokedAt: at("revoked_at"), createdAt: at("created_at").notNull().defaultNow(),
 });

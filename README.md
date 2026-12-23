@@ -6,7 +6,9 @@ Race control for mountain ultras. TrailGuard matches GPS positions to the course
 
 The demo is a 100 km race on Mount Rinjani, Lombok, seven hours after the start: real trail geometry, 6 aid stations with cut-offs, 3 rescue units and 25 invented runners.
 
-**Status:** phase 1 of 4. Done: course compiler, spatial functions, access rules, demo race, race overview. Next: GPS ingestion with dead-zone reconstruction, then the 3D map with rescue dispatch, then the live simulator and the public page.
+**Try this:** one runner, Dewi Anjarsari, has been in a dead zone for 28 minutes. Under "Bring Dewi back", open her beacon (a phone is best) and start the practice walk. Her first signal arrives in race control, and the missing kilometres are filled in along the trail with a confidence. Then switch on "No signal" or "85 m off the trail", or send an SOS.
+
+**Status:** phase 2 of 4. Done: course compiler, spatial functions, access rules, demo race, GPX upload, race setup, GPS ingestion with dead-zone reconstruction, hypothermia and off-course alerts, the runner's beacon. Next: the 3D map with rescue dispatch, then the live simulator and the public page.
 
 ## How a position becomes a distance
 
@@ -34,11 +36,61 @@ flowchart LR
 
 **Why M and not a fraction.** `ST_LineLocatePoint` returns a fraction of the line's flat length. On a course with 6,115 m of climbing that is not the distance run. Storing the 3D distance in every vertex makes it a lookup.
 
+## What happens to a GPS packet
+
+```mermaid
+flowchart TD
+  phone["Beacon page<br/>stores every position in IndexedDB first"] -->|"batches, SOS first and alone"| api["POST /api/v1/telemetry/ingest<br/>key, rate limit, Zod per packet"]
+  tracker["Other trackers, through a gateway key"] --> api
+  api --> lock["Transaction per runner,<br/>their row locked"]
+  lock --> match["match_track()<br/>whole batch against the course"]
+  match --> gap{"More than 180 s<br/>since the last point?"}
+  gap -->|yes| atgi["Reconstruct the way,<br/>is_interpolated = true"]
+  gap -->|no| judge
+  atgi --> judge["Check-ins, pace, cut-off,<br/>off course, cold, not moving"]
+  weather["Open-Meteo<br/>cached 15 minutes"] --> judge
+  judge --> alerts["Alerts raised, updated or closed"]
+  alerts -->|"answer only now"| phone
+  qstash["QStash, every 10 minutes"] --> sweep["Sweep: runners who send nothing"] --> alerts
+```
+
+The answer goes out after everything is stored, and only then does the phone delete its copy. If the answer is lost, the batch is sent again and recognised by runner and time.
+
+```bash
+curl -X POST https://trailguard-command.vercel.app/api/v1/telemetry/ingest \
+  -H "Authorization: Bearer tg_gateway_..." -H "Content-Type: application/json" \
+  -d '{"packets":[{"bib_number":"101","lat":-8.3919,"lng":116.4194,"elevation_m":2013,"heart_rate":148,"battery_pct":71,"recorded_at":"2027-05-01T04:12:00Z"}]}'
+```
+
+Up to 500 packets a request. A bad packet is listed under `rejected` and does not hold back the others. `lat` and `lng` may be missing only when `is_sos` is true. Beacons get 60 requests a minute, gateways 300, and an SOS is never limited.
+
+## Rules that raise an alert
+
+| Alert | When | Closes |
+|---|---|---|
+| Off course | More than 50 m from the trail | By itself at 40 m or less |
+| Not moving | Within 75 m for over 15 minutes, away from any aid station. 75 m in 15 minutes is the spec's 0.3 km/h, without mistaking GPS noise for walking | By itself after moving on |
+| Hypothermia risk | Above 2,500 m, under 6 °C, and either not moving as above or over 45 % slower than their usual pace. Score from 0 to 100 from wind chill, rain, height and time; critical from 60 | Only by a person |
+| Likely to miss a cut-off | The projection ends after the station closes | By itself when back on schedule |
+| SOS | The runner tapped it | Only by a person |
+
+An alert that a rescue unit was sent to never closes by itself. After a person closes one, the same alert stays quiet for 30 minutes, except an SOS. A race official should treat all of these as a prompt to look, not as a diagnosis.
+
 ## The maths
+
+- Reconstruction (ATGI): both ends of the gap are matched to the course. The time in between is shared out by effort, `Σ length / factor(slope)`, so the runner is slower uphill. A point a minute, at most 120.
+- Confidence: `min(v_gap / v_usual, v_usual / v_gap) · e^(−t / 4 h)`, where `v` is flat-ground speed. When a phone later delivers what it recorded in the gap, the recording replaces the guess.
+- Matching: of all places on the course within reach, the one with the lowest `offset + 0.05 · |distance − expected|` wins, with twice the weight for going backwards.
 
 - Speed on a slope (Tobler): `W = 6 · exp(−3.5 · |dh/dx + 0.05|)` km/h
 - Slope factor: `W(slope) / W(0)`. Grade-adjusted pace is `60 · factor / speed`.
 - Cut-off projection: the sum over every 100 m still to go of `length / (flat speed · factor · freshness)`, where freshness falls 1.2 % an hour to a floor of 70 %.
+
+## The beacon
+
+`/beacon/<bib>#<key>` needs no app and no login. A service worker keeps the page on the phone, so it opens without signal. The key sits after the `#`, which browsers never send with an address, and only its SHA-256 hash is in the database. A new link ends the old one.
+
+Limits worth knowing: a browser gives no positions while the phone is locked, so the page keeps the screen on, which costs battery. For a real race, use dedicated trackers through a gateway key and the beacon as a second line. An SOS needs a signal like everything else.
 
 ## Access rules
 
@@ -50,7 +102,7 @@ Node 22 and PostgreSQL 15 or newer with PostGIS 3.3 or newer.
 
 ```bash
 npm install
-npm test        # rebuilds the database "trailguard_test" from supabase/migrations
+npm test        # needs redis-server; rebuilds the database "trailguard_test" from supabase/migrations
 npm run dev     # needs .env.local, see .env.example
 ```
 
@@ -64,6 +116,8 @@ For a Supabase project: run the files in `supabase/migrations` in order, set a p
 | `DATABASE_URL` | The `trailguard_app` role through the transaction pooler |
 | `DEMO_PASSWORD` | Password of `demo@trailguard.dev`, used on the server by the demo button |
 | `APP_URL` | Optional public address |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional. Rate limits and the weather cache. Without them PostgreSQL counts, and each server keeps its own weather |
+| `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Optional. The ten-minute sweep for runners who send nothing. The app creates the schedule itself, which also needs Redis |
 | `NEXT_PUBLIC_GOOGLE_LOGIN` | `true` once Google sign-in is configured |
 
 ## Different from the spec
@@ -72,8 +126,13 @@ For a Supabase project: run the files in `supabase/migrations` in order, set a p
 - **`race_routes.measured_geom`** is an extra column: the course in UTM metres with the distance in M.
 - **`aid_stations.kind` and `gear_note`** are extra: the finish has a cut-off too, and the spec asks for gear notes without giving them a column. `checkpoint_logs` and `telemetry_points` carry `event_id` in their foreign keys, so a point cannot be filed under another race's runner.
 - **No service role key**, for the reason above.
+- **The runner's row in PostgreSQL is the live state**, not `runner:{id}:state` in Redis. Every packet has to lock and read that row anyway, and a second copy could disagree with it.
+- **Packets are processed before the answer**, not buffered in Redis. The phone deletes its copy on that answer, so the answer has to mean "stored and judged".
+- **Ingestion needs a key.** The spec names none, but without one anybody could move a runner.
+- **"Not moving" is a distance, not a speed.** GPS noise alone looks like 1 km/h.
+- **The practice walk exists only in the example race**, so a real race never holds invented positions.
 - **The summit ridge is 3,640 m, not 3,726 m.** The course turns where the mapped trail data does, a little short of the peak.
 
 ## Data
 
-Trail geometry © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL, routed with Valhalla and simplified to 3 m. Elevation from SRTM, sampled every 150 m. The course is a demonstration, not an official race and not a guide for hiking. The runners, their medical details and their contacts are invented; the phone numbers come from the range Ofcom reserves for fiction.
+Trail geometry © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL, routed with Valhalla and simplified to 3 m. Elevation from SRTM, sampled every 150 m. Weather by [Open-Meteo](https://open-meteo.com/), CC BY 4.0. The course is a demonstration, not an official race and not a guide for hiking. The runners, their medical details and their contacts are invented; the phone numbers come from the range Ofcom reserves for fiction.

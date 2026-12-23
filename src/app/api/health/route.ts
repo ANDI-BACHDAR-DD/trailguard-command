@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { asServer } from "@/lib/db/client";
 import { env } from "@/lib/env";
 import { log } from "@/lib/log";
+import { redis } from "@/lib/redis";
 
 export const dynamic = "force-dynamic";
 
@@ -10,9 +11,9 @@ export async function GET() {
   const config = (() => {
     try {
       const e = env();
-      return { env: "ok" as const, demo: !!e.DEMO_PASSWORD };
+      return { env: "ok" as const, demo: !!e.DEMO_PASSWORD, qstash: !!(e.QSTASH_TOKEN && e.QSTASH_CURRENT_SIGNING_KEY && e.QSTASH_NEXT_SIGNING_KEY) };
     } catch {
-      return { env: "missing" as const, demo: false };
+      return { env: "missing" as const, demo: false, qstash: false };
     }
   })();
   let database: "ok" | string = "skipped";
@@ -26,6 +27,8 @@ export async function GET() {
       database = error instanceof Error ? error.message.slice(0, 160) : "error";
     }
   }
+  // Both are optional, so neither makes the app unhealthy.
+  const cache = config.env === "ok" && redis() ? await redis()!.ping().then(() => "ok", () => "failed") : "off";
   const healthy = config.env === "ok" && database === "ok";
-  return Response.json({ ok: healthy, ...config, database }, { status: healthy ? 200 : 503, headers: { "Cache-Control": "no-store" } });
+  return Response.json({ ok: healthy, ...config, database, redis: cache }, { status: healthy ? 200 : 503, headers: { "Cache-Control": "no-store" } });
 }

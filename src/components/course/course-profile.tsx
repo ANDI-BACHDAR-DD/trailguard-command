@@ -3,32 +3,35 @@
 import { useId, useState } from "react";
 import { elevationAt, type Profile } from "@/lib/geo/course";
 import { cn, formatKm, formatMetres } from "@/lib/utils";
-import { Relief, TOP_M } from "./relief";
+import { ceiling, Relief } from "./relief";
 
 export type ProfileStation = { sequence: number; name: string; distance: number; kind: "AID_STATION" | "FINISH" };
-export type ProfileRunner = { bib: string; name: string; distance: number; state: "ok" | "warn" | "stopped" };
+export type ProfileRunner = { bib: string; name: string; distance: number; state: "ok" | "warn" | "silent" | "stopped" };
 
 const STATE = {
   ok: { label: "On schedule", shape: "rounded-full bg-ok" },
-  warn: { label: "May miss a cut-off", shape: "rotate-45 bg-[#e8730c]" },
+  warn: { label: "Needs attention", shape: "rotate-45 bg-[#e8730c]" },
+  silent: { label: "Out of contact", shape: "rounded-full bg-white border-[3px] !border-[#d97a00]" },
   stopped: { label: "Withdrew", shape: "bg-muted" },
 } as const;
 
 /** The course from the side with everyone on it. Point at a runner, tab to one, or pick one in the table. */
-export function CourseProfile({ profile, stations, runners, selected, onSelect, className }: {
-  profile: Profile; stations: readonly ProfileStation[]; runners: readonly ProfileRunner[]; selected?: string | null; onSelect?: (bib: string) => void; className?: string;
+export function CourseProfile({ profile, stations, runners, gaps, selected, onSelect, className }: {
+  profile: Profile; stations: readonly ProfileStation[]; runners: readonly ProfileRunner[]; gaps?: readonly { from: number; to: number }[]; selected?: string | null; onSelect?: (bib: string) => void; className?: string;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
   const caption = useId();
   const total = profile.at(-1)!.dist_m;
-  const place = (distance: number) => ({ left: `${(distance / total) * 100}%`, bottom: `${(elevationAt(profile, distance) / TOP_M) * 100}%` });
+  const top = ceiling(profile);
+  const step = [1, 2, 5, 10, 20, 50, 100].find((km) => total / 1000 / km <= 8) ?? 200;
+  const place = (distance: number) => ({ left: `${(distance / total) * 100}%`, bottom: `${(elevationAt(profile, distance) / top) * 100}%` });
   const shown = runners.find((r) => r.bib === (hovered ?? selected));
-  const ticks = Array.from({ length: Math.floor(total / 20_000) + 1 }, (_, i) => i * 20);
+  const ticks = Array.from({ length: Math.floor(total / 1000 / step) + 1 }, (_, i) => i * step);
 
   return (
     <figure aria-labelledby={caption}>
       <div className={cn("relative mx-5 h-72 sm:mx-8 sm:h-96", className)}>
-        <Relief profile={profile} />
+        <Relief profile={profile} {...(gaps && { gaps })} />
         {stations.map((s) => (
           <div key={s.sequence} className="absolute -translate-x-1/2 translate-y-1/2" style={place(s.distance)} title={`${s.name}, km ${formatKm(s.distance)}`}>
             {s.kind === "FINISH"
@@ -49,7 +52,7 @@ export function CourseProfile({ profile, stations, runners, selected, onSelect, 
         })}
         {shown && (
           <p className="pointer-events-none absolute z-20 w-max max-w-56 rounded-md bg-ink px-3 py-2 text-sm leading-snug text-white" role="status"
-            style={{ bottom: `calc(${(elevationAt(profile, shown.distance) / TOP_M) * 100}% + 1.25rem)`, left: `${(shown.distance / total) * 100}%`, transform: `translateX(-${Math.min(90, Math.max(10, (shown.distance / total) * 100))}%)` }}>
+            style={{ bottom: `calc(${(elevationAt(profile, shown.distance) / top) * 100}% + 1.25rem)`, left: `${(shown.distance / total) * 100}%`, transform: `translateX(-${Math.min(90, Math.max(10, (shown.distance / total) * 100))}%)` }}>
             <span className="font-bold">{shown.name}</span><br />
             <span className="num">{shown.bib}, km {formatKm(shown.distance)}, {formatMetres(elevationAt(profile, shown.distance))}</span>
           </p>
@@ -62,7 +65,8 @@ export function CourseProfile({ profile, stations, runners, selected, onSelect, 
       </div>
       <figcaption id={caption} className="mt-2 flex flex-wrap gap-x-5 gap-y-1 px-5 text-sm sm:px-8 text-muted">
         <span className="sr-only">Elevation profile of the course with aid stations and runners.</span>
-        <span className="inline-flex items-center gap-2"><span className="size-4 rounded-full border-[2.5px] border-course" aria-hidden />Aid station</span>
+        {stations.some((s) => s.kind === "AID_STATION") && <span className="inline-flex items-center gap-2"><span className="size-4 rounded-full border-[2.5px] border-course" aria-hidden />Aid station</span>}
+        {!!gaps?.length && <span className="inline-flex items-center gap-2"><span className="w-6 border-t-4 border-dashed border-[#d97a00]" aria-hidden />Reconstructed track</span>}
         {(Object.keys(STATE) as (keyof typeof STATE)[]).filter((k) => runners.some((r) => r.state === k)).map((k) => (
           <span key={k} className="inline-flex items-center gap-2"><span className={cn("size-2.5", STATE[k].shape)} aria-hidden />{STATE[k].label}</span>
         ))}

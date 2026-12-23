@@ -3,12 +3,13 @@ import { and, eq, sql } from "drizzle-orm";
 import course from "../../../data/rinjani-100k.json";
 import { asServer, type Tx } from "../db/client";
 import { aidStations, checkpointLogs, events, profiles, raceRoutes } from "../db/schema";
-import { elevationAt, gradeAt, speedAt, type Profile } from "../geo/course";
+import { elevationAt, freshness, gradeAt, speedAt, type Profile } from "../geo/course";
 import { lineStringZ, type LngLatEle } from "../geo/sql";
 import { gradeAdjustedPace } from "../geo/tobler";
 import { projectCutoff } from "../race/cutoff";
 import { createRandom } from "../race/random";
 import { flatSpeedFor, simulateRunner, type Stop } from "../race/simulate";
+import { rebuildGaps } from "../telemetry/gaps";
 import { contactPhone, DEMO_EVENT_ID, DEMO_OWNER, DEMO_SLUG, EVENT, FINISH, ROUTE, RUNNERS, STATIONS } from "./data";
 
 const [MINUTE, HOUR] = [60, 3600];
@@ -51,7 +52,7 @@ async function buildRace(tx: Tx, { ownerId, now, id, slug }: { ownerId: string; 
   const start = new Date(Math.floor((now.getTime() - 7 * HOUR * 1000) / (30 * 60_000)) * 30 * 60_000);
   const elapsed = (now.getTime() - start.getTime()) / 1000;
   const time = (seconds: number) => new Date(start.getTime() + seconds * 1000);
-  await tx.insert(events).values({ id, organizerId: ownerId, slug, startTime: start, status: "LIVE", ...EVENT });
+  await tx.insert(events).values({ id, organizerId: ownerId, slug, startTime: start, status: "LIVE", isDemo: true, ...EVENT });
   await tx.execute(sql`insert into trailguard.race_routes (event_id, name, attribution, route_geom)
     values (${id}, ${ROUTE.name}, ${ROUTE.attribution}, ${lineStringZ(course as unknown as LngLatEle[])})`);
   const [route] = await tx.select().from(raceRoutes).where(eq(raceRoutes.eventId, id));
@@ -76,14 +77,14 @@ async function buildRace(tx: Tx, { ownerId, now, id, slug }: { ownerId: string; 
   const field = RUNNERS.map((r, index) => {
     const stops: Stop[] = STATIONS.map((s, i) => ({ sequence: i + 1, distance: s.distance, dwellSeconds: Math.round(s.dwellMinutes * MINUTE * random.between(0.7, 1.6)) }));
     // Beacons do not ping in step, so each runner's last signal is a little older than now.
-    const pinged = elapsed - random.between(5, 100);
+    const pinged = elapsed - (r.silentMinutes ? r.silentMinutes * MINUTE : random.between(5, 100));
     const base = { profile, stops, until: pinged };
     const flatKmh = r.at ? flatSpeedFor(placed[r.at], base) : r.flatKmh;
     const race = simulateRunner({ ...base, flatKmh, retiresAt: r.retiresAt, fixEvery: PING_SECONDS, fixesFrom: elapsed - TRACK_HOURS * HOUR });
     const withdrew = r.retiresAt !== undefined && race.resting;
     const lastSeen = withdrew ? race.visits.at(-1)!.inAt + 55 * MINUTE : pinged;
     const next = stations.find((s) => s.distance > race.distance + 1);
-    const cutoff = next && !withdrew ? projectCutoff({ profile, from: race.distance, to: next.distance, flatKmh, elapsedSeconds: elapsed, cutoffSeconds: next.cutoff }) : null;
+    const cutoff = next && !withdrew ? projectCutoff({ profile, from: race.distance, to: next.distance, flatKmh, elapsedSeconds: pinged, cutoffSeconds: next.cutoff }) : null;
     const grade = gradeAt(profile, race.distance);
     return {
       ...r, index, race, next, cutoff, withdrew, lastSeen,
@@ -92,7 +93,7 @@ async function buildRace(tx: Tx, { ownerId, now, id, slug }: { ownerId: string; 
         status: withdrew ? "DNF" : race.finishedAt !== null ? "FINISHED" : race.resting ? "AT_AID_STATION" : "RACING",
         distance: race.distance, elevation: Math.round(elevationAt(profile, race.distance)),
         gap: race.resting || race.finishedAt !== null ? null : gradeAdjustedPace(speedAt(profile, race.distance, flatKmh, pinged), grade),
-        cot: cutoff?.status ?? "ON_TRACK", battery: Math.round(random.between(38, 91)),
+        cot: cutoff?.status ?? "ON_TRACK", eta: cutoff && time(cutoff.etaSeconds).toISOString(), flat: flatKmh, battery: Math.round(random.between(38, 91)),
         heart: withdrew ? null : Math.round(race.resting ? random.between(92, 112) : random.between(128, 168)), seen: time(lastSeen).toISOString(),
       },
     };
@@ -100,24 +101,31 @@ async function buildRace(tx: Tx, { ownerId, now, id, slug }: { ownerId: string; 
 
   const inserted = await tx.execute<{ id: string; bib: string }>(sql`
     insert into trailguard.runners (event_id, bib_number, full_name, gender, nationality, blood_type, allergies, emergency_contact_name, emergency_contact_phone, status,
-      distance_along_route_m, current_elevation_m, gap_pace_min_per_km, projected_next_cot_status, battery_pct, heart_rate, last_seen_at, last_position_geom)
+      distance_along_route_m, current_elevation_m, gap_pace_min_per_km, projected_next_cot_status, next_station_eta, flat_kmh, battery_pct, heart_rate, last_seen_at, last_position_geom)
     select ${id}, r.bib, r.name, r.gender, r.nationality, r.blood, r.allergies, r.contact, r.phone, r.status,
-      r.distance, r.elevation, r.gap, r.cot, r.battery, r.heart, r.seen, trailguard.point_at(${route!.id}, r.distance)
+      r.distance, r.elevation, r.gap, r.cot, r.eta, r.flat, r.battery, r.heart, r.seen, trailguard.point_at(${route!.id}, r.distance)
     from jsonb_to_recordset(${JSON.stringify(field.map((f) => f.row))}::jsonb) as r (bib text, name text, gender text, nationality text, blood text, allergies text, contact text, phone text,
-      status trailguard.runner_status, distance float8, elevation int, gap float8, cot trailguard.cot_status, battery int, heart int, seen timestamptz)
+      status trailguard.runner_status, distance float8, elevation int, gap float8, cot trailguard.cot_status, eta timestamptz, flat float8, battery int, heart int, seen timestamptz)
     returning id, bib_number as bib`);
   const runnerId = new Map(inserted.map((r) => [r.bib, r.id]));
 
   // The last two hours of GPS. Real receivers wander a few metres among trees, so these do too.
-  const points = field.flatMap((f) => f.race.fixes.filter((fix) => fix.at <= f.lastSeen).map((fix) => ({
+  // The signal behind each runner's row is a point like any other: the next one is measured from it.
+  const latest = (f: (typeof field)[number]) => ({ at: f.lastSeen, distance: f.race.distance, speedKmh: f.race.resting || f.race.finishedAt !== null ? 0 : speedAt(profile, f.race.distance, f.row.flat, f.lastSeen) });
+  const points = field.flatMap((f) => [...f.race.fixes, latest(f)].filter((fix, i, all) => (i === all.length - 1 || fix.at < f.lastSeen) && !(f.lost && fix.at > elapsed - f.lost.from * MINUTE && fix.at < elapsed - f.lost.to * MINUTE)).map((fix) => ({
     runner: runnerId.get(f.bib), at: time(fix.at).toISOString(), distance: fix.distance, speed: fix.speedKmh, drift: random.between(0, 8), bearing: random.between(0, 2 * Math.PI),
   })));
   await tx.execute(sql`
-    insert into trailguard.telemetry_points (runner_id, event_id, point_geom, speed_kmh, recorded_at)
-    select t.runner, ${id}, extensions.st_setsrid(extensions.st_makepoint(extensions.st_x(g.moved), extensions.st_y(g.moved), extensions.st_z(g.exact)), 4326), t.speed, t.at
+    insert into trailguard.telemetry_points (runner_id, event_id, point_geom, speed_kmh, recorded_at, distance_m, offset_m)
+    select t.runner, ${id}, extensions.st_setsrid(extensions.st_makepoint(extensions.st_x(g.moved), extensions.st_y(g.moved), extensions.st_z(g.exact)), 4326), t.speed, t.at, t.distance, t.drift
     from jsonb_to_recordset(${JSON.stringify(points)}::jsonb) as t (runner uuid, at timestamptz, distance float8, speed float8, drift float8, bearing float8),
       lateral (select trailguard.point_at(${route!.id}, t.distance) as exact offset 0) p,
       lateral (select p.exact, extensions.st_project(extensions.geography(p.exact), t.drift, t.bearing)::extensions.geometry as moved) g`);
+
+  // Dead zones some of them have already come out of, reconstructed by the same code that handles live signals.
+  for (const f of field.filter((r) => r.lost)) {
+    await rebuildGaps(tx, { id: runnerId.get(f.bib)!, eventId: id }, { id: route!.id, profile }, f.row.flat * freshness(elapsed), { from: start.getTime(), to: now.getTime() });
+  }
 
   const stationIds = await tx.select({ id: aidStations.id, sequence: aidStations.sequenceOrder }).from(aidStations).where(eq(aidStations.eventId, id));
   const stationId = new Map(stationIds.map((s) => [s.sequence, s.id]));

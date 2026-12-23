@@ -15,11 +15,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/overpass": "^5.0.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.121.0",
+    "@upstash/qstash": "^2.13.0",
+    "@upstash/redis": "^1.41.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
+    "idb": "^8.0.4",
     "lucide-react": "^1.95.0",
     "next": "^16.5.3",
     "postgres": "^4.3.0",
@@ -28,8 +32,7 @@
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.3",
-    "zod": "^4.6.7",
-    "@fontsource-variable/overpass": "^5.0.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
@@ -38,6 +41,8 @@
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
+    "fake-indexeddb": "^6.2.9",
+    "ioredis": "^6.2.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"

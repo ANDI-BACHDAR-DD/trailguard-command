@@ -10,5 +10,10 @@ export const INCIDENT_LABEL = {
 export const CUTOFF_LABEL = { ON_TRACK: "On schedule", AT_RISK: "Under 20 min to spare", MISSED: "Projected to miss" } as const;
 export const SAR_LABEL = { MEDIC: "Medics", SWEEPER: "Sweepers", EVAC_TEAM: "Evacuation team" } as const;
 
-export const runnerState = (r: { status: Status; cutoff: keyof typeof CUTOFF_LABEL }): ProfileRunner["state"] =>
-  r.status === "DNF" ? "stopped" : r.status === "FINISHED" ? "ok" : r.cutoff === "ON_TRACK" ? "ok" : "warn";
+/** How a runner is drawn. Someone in trouble is shown as that even while out of contact. */
+export const runnerState = (r: { status: Status; cutoff: keyof typeof CUTOFF_LABEL }, silent = false): ProfileRunner["state"] => {
+  if (r.status === "DNF") return "stopped";
+  if (["SOS_EMERGENCY", "HYPOTHERMIA_RISK", "OFF_COURSE", "STATIONARY_DANGER"].includes(r.status)) return "warn";
+  if (silent) return "silent";
+  return r.status === "FINISHED" || r.cutoff === "ON_TRACK" ? "ok" : "warn";
+};

@@ -24,8 +24,15 @@ type DemoRunner = {
   bib: string; name: string; gender: "M" | "F"; nationality: string; blood: string; allergies: string | null; contact: string;
   /** Flat-ground speed in km/h, or where to be on the course right now. The three `at` runners are the ones to watch. */
   flatKmh: number; at?: "valley" | "crater descent" | "summit ridge"; retiresAt?: number;
+  /** Out of contact for this long, right now. */
+  silentMinutes?: number;
+  /** A dead zone they have come out of, in minutes before now. */
+  lost?: { from: number; to: number };
 };
-const runner = (n: number, name: string, gender: "M" | "F", nationality: string, blood: string, allergies: string | null, contact: string, flatKmh: number, extra: Pick<DemoRunner, "at" | "retiresAt"> = {}): DemoRunner =>
+/** The runner who starts in a dead zone, and whose beacon the demo hands to visitors. */
+export const LOST_BIB = "100K-007";
+
+const runner = (n: number, name: string, gender: "M" | "F", nationality: string, blood: string, allergies: string | null, contact: string, flatKmh: number, extra: Pick<DemoRunner, "at" | "retiresAt" | "silentMinutes" | "lost"> = {}): DemoRunner =>
   ({ bib: `100K-${String(n).padStart(3, "0")}`, name, gender, nationality, blood, allergies, contact, flatKmh, ...extra });
 
 /** Everyone here is invented, medical details included. */
@@ -33,12 +40,12 @@ export const RUNNERS: readonly DemoRunner[] = [
   runner(1, "Bayu Wirasena", "M", "IDN", "O+", null, "Sri Wirasena", 11.2),
   runner(2, "Marit Solheim", "F", "NOR", "A+", null, "Jon Solheim", 10.4),
   runner(3, "Kenta Morishige", "M", "JPN", "A+", "Shellfish", "Aya Morishige", 10.7),
-  runner(4, "Lalu Hendra Saputra", "M", "IDN", "B+", null, "Baiq Rahmawati", 9.9),
+  runner(4, "Lalu Hendra Saputra", "M", "IDN", "B+", null, "Baiq Rahmawati", 9.9, { lost: { from: 64, to: 31 } }),
   runner(5, "Teo Wen Jie", "M", "SGP", "O+", "Ibuprofen", "Teo Mei Lin", 9.2),
   runner(6, "Callum Rosewarne", "M", "AUS", "A-", null, "Tess Rosewarne", 8.8),
-  runner(7, "Dewi Anjarsari", "F", "IDN", "B+", "Penicillin", "Agus Anjarsari", 8.4, { at: "valley" }),
+  runner(7, "Dewi Anjarsari", "F", "IDN", "B+", "Penicillin", "Agus Anjarsari", 8.4, { at: "valley", silentMinutes: 28 }),
   runner(8, "Priya Venkatesan", "F", "IND", "AB+", null, "Arun Venkatesan", 7.9),
-  runner(9, "Lucas Ferreirinha", "M", "PRT", "O+", null, "Ines Ferreirinha", 8.1),
+  runner(9, "Lucas Ferreirinha", "M", "PRT", "O+", null, "Ines Ferreirinha", 8.1, { lost: { from: 52, to: 40 } }),
   runner(10, "Nur Aisyah Zulkarnain", "F", "MYS", "O+", null, "Hafiz Zulkarnain", 7.6),
   runner(11, "Made Suardika", "M", "IDN", "A+", "Peanuts", "Ni Luh Suardika", 7.7),
   runner(12, "Hannah Whitcombe", "F", "GBR", "O-", null, "Mark Whitcombe", 7.2),

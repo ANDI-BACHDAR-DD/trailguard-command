@@ -6,10 +6,10 @@ import { Input } from "@/components/ui/field";
 import type { Profile } from "@/lib/geo/course";
 import { cn, formatKm, formatMetres } from "@/lib/utils";
 
-export type BoardRunner = ProfileRunner & { gender: "M" | "F"; nationality: string; status: string; elevation: number; cutoff: string; pace: string; battery: number; seen: string };
+export type BoardRunner = ProfileRunner & { gender: "M" | "F"; nationality: string; status: string; elevation: number; cutoff: string; eta: string; pace: string; battery: number; seen: string; silent: string; urgent: boolean };
 
 /** The profile and the list of runners, tied together: choosing someone in one marks them in the other. */
-export function FieldBoard({ profile, stations, runners }: { profile: Profile; stations: ProfileStation[]; runners: BoardRunner[] }) {
+export function FieldBoard({ profile, stations, runners, gaps }: { profile: Profile; stations: ProfileStation[]; runners: BoardRunner[]; gaps: { bib: string; from: number; to: number }[] }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const rows = useMemo(() => {
@@ -20,7 +20,7 @@ export function FieldBoard({ profile, stations, runners }: { profile: Profile; s
 
   return (
     <>
-      <div className="bg-paper pb-5"><CourseProfile profile={profile} stations={stations} runners={runners} selected={selected} onSelect={toggle} /></div>
+      <div className="bg-paper pb-5"><CourseProfile profile={profile} stations={stations} runners={runners.filter((r) => r.seen)} gaps={selected ? gaps.filter((g) => g.bib === selected) : gaps} selected={selected} onSelect={toggle} /></div>
       <section aria-labelledby="field-title" className="mx-auto max-w-7xl px-5 pt-10 sm:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <h2 id="field-title" className="text-2xl font-extrabold tracking-tight">Runners, by distance covered</h2>
@@ -41,14 +41,14 @@ export function FieldBoard({ profile, stations, runners }: { profile: Profile; s
                   </td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{formatKm(r.distance)} km</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{formatMetres(r.elevation)}</td>
-                  <td className="px-3 py-2">{r.status}</td>
-                  <td className={cn("px-3 py-2", r.state === "warn" && "font-semibold text-warn")}>{r.cutoff}</td>
+                  <td className={cn("px-3 py-2", r.urgent && "font-bold text-danger")}>{r.status}</td>
+                  <td className={cn("px-3 py-2", r.cutoff !== "On schedule" && "font-semibold text-warn")}>{r.cutoff}{r.eta && <span className="block text-sm font-normal text-muted">there at {r.eta}</span>}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{r.pace}</td>
-                  <td className={cn("px-3 py-2 text-right", r.battery < 40 && "font-semibold text-warn")}>{r.battery}%</td>
-                  <td className="px-3 py-2 text-right whitespace-nowrap">{r.seen}</td>
+                  <td className={cn("px-3 py-2 text-right", r.seen && r.battery < 40 && "font-semibold text-warn")}>{r.seen && `${r.battery}%`}</td>
+                  <td className={cn("px-3 py-2 text-right whitespace-nowrap", r.silent && "font-semibold text-warn")}>{r.seen || "None yet"}{r.silent && <span className="block text-sm font-normal">{r.silent}</span>}</td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={9} className="px-4 py-8 text-center text-muted">No runner matches “{search}”.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={9} className="px-4 py-8 text-center text-muted">{runners.length ? `No runner matches “${search}”.` : "No runners in this race yet. Add them under Race setup."}</td></tr>}
             </tbody>
           </table>
         </div>
