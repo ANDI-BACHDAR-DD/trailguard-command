@@ -12,8 +12,11 @@ export function RaceClock({ start, initialSeconds, speed = 1 }: { start: string;
   useEffect(() => {
     if (speed === 0) return;
     const began = Date.now();
-    const timer = setInterval(() => setSeconds(speed === 1 ? (Date.now() - new Date(start).getTime()) / 1000 : initialSeconds + ((Date.now() - began) / 1000) * speed), speed === 1 ? 10_000 : 1000);
-    return () => clearInterval(timer);
+    const update = () => setSeconds(speed === 1 ? (Date.now() - new Date(start).getTime()) / 1000 : initialSeconds + ((Date.now() - began) / 1000) * speed);
+    // At once as well: after a simulation the page still has the seconds of the race before.
+    const first = setTimeout(update, 0);
+    const timer = setInterval(update, speed === 1 ? 10_000 : 1000);
+    return () => { clearTimeout(first); clearInterval(timer); };
   }, [start, speed, initialSeconds]);
   return <span className="num">{formatClock(Math.abs(speed === 1 ? seconds : Math.max(initialSeconds, Math.min(seconds, initialSeconds + speed * 6))))}</span>;
 }
